@@ -92,5 +92,122 @@
   </main>
 
   <footer>ALICE — Nails with Love</footer>
+
+<style>
+#nwl-services {
+  padding: 45px 18px;
+  background: #fff9f8;
+  color: #493b3b;
+  font-family: Arial, sans-serif;
+}
+#nwl-services .nwl-heading {
+  text-align: center;
+  margin-bottom: 28px;
+}
+#nwl-services h2 {
+  font-size: 27px;
+  letter-spacing: 2px;
+  margin-bottom: 10px;
+}
+#nwl-services .nwl-subtitle {
+  color: #927b7b;
+  font-size: 14px;
+}
+#nwl-services .nwl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 700px;
+  margin: auto;
+}
+#nwl-services .nwl-card {
+  background: white;
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px #80505012;
+}
+#nwl-services .nwl-card img {
+  width: 100%;
+  height: 145px;
+  object-fit: cover;
+  display: block;
+}
+#nwl-services .nwl-info {
+  padding: 13px;
+}
+#nwl-services .nwl-info h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+#nwl-services .nwl-price {
+  color: #ad777d;
+  font-weight: bold;
+  margin-bottom: 12px;
+}
+#nwl-services .nwl-btn {
+  width: 100%;
+  border: 0;
+  border-radius: 20px;
+  padding: 10px 5px;
+  background: #bd9295;
+  color: white;
+  font-size: 12px;
+  cursor: pointer;
+}
+@media (max-width: 360px) {
+  #nwl-services .nwl-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+
+<section id="nwl-services">
+  <div class="nwl-heading">
+    <h2>НАШИ УСЛУГИ</h2>
+    <p class="nwl-subtitle">
+      Забота о красоте ваших рук
+    </p>
+  </div>
+
+  <div class="nwl-grid">
+
+    <div class="nwl-card">
+      <img src="https://images.unsplash.com/photo-1604654894610-df63bc536371?w=600" alt="Маникюр">
+      <div class="nwl-info">
+        <h3>Маникюр</h3>
+        <div class="nwl-price">800 ₽</div>
+        <button class="nwl-btn" onclick="alert('Онлайн-запись скоро появится!')">Записаться</button>
+      </div>
+    </div>
+
+    <div class="nwl-card">
+      <img src="https://images.unsplash.com/photo-1610992015732-2449b76344bc?w=600" alt="Покрытие ногтей">
+      <div class="nwl-info">
+        <h3>Маникюр + покрытие</h3>
+        <div class="nwl-price">1 800 ₽</div>
+        <button class="nwl-btn" onclick="alert('Онлайн-запись скоро появится!')">Записаться</button>
+      </div>
+    </div>
+
+    <div class="nwl-card">
+      <img src="https://images.unsplash.com/photo-1632345031435-8727f6897d53?w=600" alt="Снятие покрытия">
+      <div class="nwl-info">
+        <h3>Снятие покрытия</h3>
+        <div class="nwl-price">300 ₽</div>
+        <button class="nwl-btn" onclick="alert('Онлайн-запись скоро появится!')">Записаться</button>
+      </div>
+    </div>
+
+    <div class="nwl-card">
+      <img src="https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=600" alt="Дизайн ногтей">
+      <div class="nwl-info">
+        <h3>Дизайн ногтей</h3>
+        <div class="nwl-price">от 200 ₽</div>
+        <button class="nwl-btn" onclick="alert('Онлайн-запись скоро появится!')">Записаться</button>
+      </div>
+    </div>
+
+  </div>
+</section>
 </body>
 </html>
