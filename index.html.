@@ -1,0 +1,96 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f8f3f0">
+  <title>ALICE — Nails with Love</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f8f3f0;
+      color: #382d2c;
+    }
+    header {
+      padding: 28px 20px;
+      text-align: center;
+      background: #fffaf7;
+    }
+    .brand {
+      font-family: Georgia, serif;
+      font-size: 32px;
+      letter-spacing: 5px;
+    }
+    .subtitle {
+      margin-top: 8px;
+      color: #a47d78;
+      letter-spacing: 3px;
+      font-size: 11px;
+    }
+    main {
+      max-width: 650px;
+      margin: 45px auto;
+      padding: 25px;
+      text-align: center;
+    }
+    h1 {
+      font-family: Georgia, serif;
+      font-size: 34px;
+      font-weight: normal;
+    }
+    p {
+      line-height: 1.7;
+      color: #786765;
+    }
+    .button {
+      display: inline-block;
+      margin-top: 25px;
+      padding: 16px 30px;
+      background: #9c7772;
+      color: white;
+      text-decoration: none;
+      letter-spacing: 1px;
+      border-radius: 3px;
+    }
+    .services {
+      margin-top: 55px;
+      padding: 25px;
+      background: #fffaf7;
+      border-radius: 8px;
+    }
+    footer {
+      text-align: center;
+      padding: 25px;
+      color: #a47d78;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">ALICE</div>
+    <div class="subtitle">NAILS WITH LOVE</div>
+  </header>
+
+  <main>
+    <h1>Красота в каждой детали</h1>
+    <p>
+      Добро пожаловать в пространство красоты и заботы.
+      Здесь каждая деталь создана с любовью.
+    </p>
+
+    <a class="button" href="#services">Наши услуги</a>
+
+    <section class="services" id="services">
+      <h2>Услуги</h2>
+      <p>Маникюр · Покрытие · Дизайн ногтей</p>
+      <p>Скоро здесь появится онлайн-запись.</p>
+    </section>
+  </main>
+
+  <footer>ALICE — Nails with Love</footer>
+</body>
+</html>
