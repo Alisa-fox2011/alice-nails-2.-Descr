@@ -109,7 +109,7 @@ async function notifyMasterAboutBooking(booking) {
     'Телефон: ' + booking.client_phone,
     'Дата и время: ' + date,
     'Статус: ожидает подтверждения'
-  ].join('\\n');
+  ].join('\n');
 
   try {
     const response = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
