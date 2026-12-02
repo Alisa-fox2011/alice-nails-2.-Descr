@@ -121,10 +121,12 @@
   const tg = window.Telegram?.WebApp;
   // Telegram initData сохраняем в памяти для будущей серверной проверки; данные user здесь только для приветствия.
   const telegramInitData = tg?.initData || '';
-  const telegramUser = telegramInitData ? tg?.initDataUnsafe?.user : null;
-  if (telegramUser?.first_name) {
+  const telegramUser = tg?.initDataUnsafe?.user || null;
+  {
     const greeting = document.getElementById('telegramGreeting');
-    greeting.textContent = `Здравствуйте, ${telegramUser.first_name}! Вы открыли приложение через Telegram.`;
+    greeting.textContent = telegramUser?.first_name
+      ? `Здравствуйте, ${telegramUser.first_name}! Рады видеть вас в ALICE.`
+      : 'Добро пожаловать в ALICE — приложение открыто в Telegram.';
     greeting.hidden = false;
   }
   if (tg) {
