@@ -60,6 +60,8 @@ button.secondary{background:#eee3df;color:var(--ink)}button:disabled{opacity:.5;
 <div class="row"><div><label for="specialStart">Начало</label><input id="specialStart" type="time" value="10:00" disabled></div><div><label for="specialEnd">Окончание</label><input id="specialEnd" type="time" value="18:00" disabled></div></div>
 <label for="specialNote">Примечание</label><input id="specialNote" maxlength="160" placeholder="Например: отпуск" disabled>
 <button id="saveException" disabled style="margin-top:12px">Сохранить особую дату</button>
+<div class="small" style="margin-top:16px">Сохранённые особые даты</div>
+<div id="exceptions"><p class="small">Список появится после подключения сервера.</p></div>
 </div>
 <div class="card">
 <h2>Запись клиентов</h2>
@@ -118,6 +120,7 @@ async function loadPanel() {
   enableControls(true);
   renderServices(data.services || []);
   renderWeekly(data.weeklySchedule || []);
+  renderExceptions(data.exceptions || []);
   showMessage('Данные студии загружены. Приём клиентских заявок по-прежнему закрыт.');
 }
 function renderServices(services) {
@@ -141,6 +144,32 @@ function renderServices(services) {
     const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=service.is_active?'Скрыть':'Показать';
     toggle.onclick=async()=>{try{await api('/api/admin/services/'+service.id,{method:'PATCH',body:JSON.stringify({isActive:!service.is_active})});await loadPanel();showMessage('Статус услуги изменён.');}catch(e){showMessage(e.message,true);}};
     actions.append(edit,toggle);item.append(title,info,actions);$('services').append(item);
+  });
+}
+function renderExceptions(exceptions) {
+  const root = $('exceptions');
+  root.replaceChildren();
+  if (!exceptions.length) {
+    const empty = document.createElement('p');
+    empty.className = 'small';
+    empty.textContent = 'Особые даты пока не заданы.';
+    root.append(empty);
+    return;
+  }
+  exceptions.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'service';
+    const date = new Date(item.exception_date + 'T12:00:00');
+    const title = document.createElement('strong');
+    title.textContent = date.toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'});
+    const detail = document.createElement('div');
+    detail.className = 'small';
+    const hours = item.is_working
+      ? String(item.start_time).slice(0,5) + '–' + String(item.end_time).slice(0,5)
+      : 'Выходной';
+    detail.textContent = hours + (item.note ? ' · ' + item.note : '');
+    row.append(title, detail);
+    root.append(row);
   });
 }
 function renderWeekly(schedule) {
@@ -175,7 +204,7 @@ $('specialMode').addEventListener('change',syncSpecialTimeInputs);
 syncSpecialTimeInputs();
 $('saveException').addEventListener('click',async()=>{
   const date=$('specialDate').value,open=$('specialMode').value==='open';
-  try{await api('/api/admin/exceptions/'+date,{method:'PUT',body:JSON.stringify({isWorking:open,startTime:open?$('specialStart').value:null,endTime:open?$('specialEnd').value:null,note:$('specialNote').value})});showMessage('Особая дата сохранена.');}
+  try{await api('/api/admin/exceptions/'+date,{method:'PUT',body:JSON.stringify({isWorking:open,startTime:open?$('specialStart').value:null,endTime:open?$('specialEnd').value:null,note:$('specialNote').value})});await loadPanel();showMessage('Особая дата сохранена.');}
   catch(e){showMessage(e.message,true);}
 });
 </script>
