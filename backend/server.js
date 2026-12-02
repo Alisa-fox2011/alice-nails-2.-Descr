@@ -225,6 +225,20 @@ app.get('/api/services', async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
+function getZonedParts(date, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short'
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(values.weekday);
+  return {
+    date: values.year + '-' + values.month + '-' + values.day,
+    time: values.hour + ':' + values.minute,
+    weekday
+  };
+}
+
 app.post('/api/bookings', (req, res, next) => {
   if (process.env.BOOKING_ENABLED !== 'true') {
     return res.status(423).json({ error: 'Онлайн-запись временно закрыта.' });
@@ -235,7 +249,9 @@ app.post('/api/bookings', (req, res, next) => {
   if (!Number.isInteger(Number(serviceId)) ||
       typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 80 ||
       typeof phone !== 'string' || phone.trim().length < 7 || phone.trim().length > 30 ||
-      typeof startsAt !== 'string' || !Number.isFinite(Date.parse(startsAt))) {
+      typeof startsAt !== 'string' ||
+      !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(startsAt) ||
+      !Number.isFinite(Date.parse(startsAt))) {
     return res.status(400).json({ error: 'Проверьте услугу, имя, телефон и дату записи.' });
   }
 
@@ -251,11 +267,55 @@ app.post('/api/bookings', (req, res, next) => {
       return res.status(400).json({ error: 'Эта услуга сейчас недоступна.' });
     }
 
+    const timeZone = process.env.BUSINESS_TIME_ZONE;
+    if (!timeZone) {
+      await client.query('ROLLBACK');
+      return res.status(503).json({ error: 'Часовой пояс мастера ещё не настроен.' });
+    }
+
     const start = new Date(startsAt);
     const end = new Date(start.getTime() + service.rows[0].duration_minutes * 60000);
     if (start.getTime() <= Date.now()) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Выберите время в будущем.' });
+    }
+
+    let localStart;
+    let localEnd;
+    try {
+      localStart = getZonedParts(start, timeZone);
+      localEnd = getZonedParts(end, timeZone);
+    } catch {
+      await client.query('ROLLBACK');
+      return res.status(503).json({ error: 'Часовой пояс мастера настроен неверно.' });
+    }
+
+    if (localStart.weekday < 0 || localStart.date !== localEnd.date) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Запись должна полностью помещаться в один рабочий день.' });
+    }
+
+    const exception = await client.query(
+      'SELECT is_working, start_time, end_time FROM schedule_exceptions WHERE exception_date = $1::date',
+      [localStart.date]
+    );
+    let schedule;
+    if (exception.rowCount) {
+      schedule = exception.rows[0];
+    } else {
+      const weekly = await client.query(
+        'SELECT is_working, start_time, end_time FROM weekly_schedule WHERE weekday = $1',
+        [localStart.weekday]
+      );
+      schedule = weekly.rows[0];
+    }
+
+    const opening = schedule?.start_time == null ? null : String(schedule.start_time).slice(0, 5);
+    const closing = schedule?.end_time == null ? null : String(schedule.end_time).slice(0, 5);
+    if (!schedule?.is_working || !opening || !closing ||
+        localStart.time < opening || localEnd.time > closing) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Выбранное время не входит в рабочее расписание мастера.' });
     }
 
     const inserted = await client.query(
@@ -301,4 +361,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, verifyTelegramInitData };
+module.exports = { app, verifyTelegramInitData, getZonedParts };
