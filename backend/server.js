@@ -300,7 +300,7 @@ app.get('/api/calendar', async (req, res, next) => {
   const from = req.query.from;
   const to = req.query.to;
   const validDate = value => {
-    if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const parsed = new Date(value + 'T00:00:00Z');
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   };
@@ -342,8 +342,16 @@ app.get('/api/calendar', async (req, res, next) => {
       if (!busyByDate.has(item.date)) busyByDate.set(item.date, []);
       busyByDate.get(item.date).push({ startTime: item.start_time, endTime: item.end_time });
     }
+    const localParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    }).formatToParts(new Date()).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
     res.json({
       timeZone,
+      localNow: {
+        date: localParts.year + '-' + localParts.month + '-' + localParts.day,
+        time: localParts.hour + ':' + localParts.minute
+      },
       days: days.rows.map(day => ({
         ...day,
         start_time: day.start_time ? String(day.start_time).slice(0, 5) : null,
