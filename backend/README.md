@@ -12,6 +12,12 @@ This folder contains the first backend implementation for the Telegram Mini App.
 - Automated regression test verifies that an unset booking switch keeps customer booking closed.
 - No bot token, database password, or other secret is stored in this repository.
 
+## Owner panel foundation
+- `../admin.html` is a prepared, non-operational owner-panel interface; it does not expose customer controls or write data until a private API is connected.
+- `/api/admin/overview`, service management, weekly schedule, and date exceptions are protected by Telegram `initData` verification and `ADMIN_TELEGRAM_USER_ID`.
+- Set `ADMIN_TELEGRAM_USER_ID` to the owner's numeric Telegram user ID in the server's private environment. Never put it in frontend code or GitHub Pages.
+- All weekdays are seeded as closed; the owner must configure working hours after the database is deployed.
+
 ## Intentionally not enabled yet
 - No server has been provisioned or connected.
 - No database has been created or populated.
