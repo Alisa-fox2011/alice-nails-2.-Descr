@@ -29,7 +29,8 @@ This folder contains the first backend implementation for the Telegram Mini App.
 - No database has been created or populated.
 - The real working schedule and service durations have not been entered.
 - The current frontend still runs in demo mode and does not send bookings to this API.
-- Telegram notifications to the master are not enabled yet; they will be added after the server and private bot configuration are ready.
+- New booking requests trigger a Telegram message to `ADMIN_CHAT_ID` when `TELEGRAM_BOT_TOKEN` and `ADMIN_CHAT_ID` are configured privately on the server. Delivery is best-effort and does not roll back a saved booking.
+- Notification time uses `BOOKING_TIME_ZONE` (default `Europe/Moscow`); change it to the studio's actual time zone before deployment.
 
 ## Setup later
 1. Create a PostgreSQL database and apply `schema.sql`.
