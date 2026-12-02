@@ -122,6 +122,11 @@
   // Telegram initData сохраняем в памяти для будущей серверной проверки; данные user здесь только для приветствия.
   const telegramInitData = tg?.initData || '';
   const telegramUser = tg?.initDataUnsafe?.user || null;
+  // Передаём initData серверу только в заголовке запроса; проверять подпись обязан сервер.
+  // initDataUnsafe используется исключительно для отображения имени и не является доказательством личности.
+  function getTelegramAuthHeaders() {
+    return telegramInitData ? { 'X-Telegram-Init-Data': telegramInitData } : {};
+  }
   {
     const greeting = document.getElementById('telegramGreeting');
     greeting.textContent = telegramUser?.first_name
