@@ -15,11 +15,15 @@ This folder contains the first backend implementation for the Telegram Mini App.
 ## Owner panel foundation
 - `../admin.html` is a prepared, non-operational owner-panel interface; it does not expose customer controls or write data until a private API is connected.
 - `/api/admin/overview`, service management, weekly schedule, and date exceptions are protected by Telegram `initData` verification and `ADMIN_TELEGRAM_USER_ID`.
+- The owner panel now displays saved date exceptions after loading them from the API.
+- Appointment creation checks the studio's configured IANA time zone, date exception (if present), weekly schedule, service duration, and overlap constraint before saving.
+- `BUSINESS_TIME_ZONE` is required before bookings can be enabled; use the studio's actual IANA time zone (for example `Europe/Moscow`) and do not guess it.
 - Set `ADMIN_TELEGRAM_USER_ID` to the owner's numeric Telegram user ID in the server's private environment. Never put it in frontend code or GitHub Pages.
 - All weekdays are seeded as closed; the owner must configure working hours after the database is deployed.
 
 ## Intentionally not enabled yet
 - No server has been provisioned or connected.
+- Automated backend checks are configured in GitHub Actions for the preparation branch.
 - No database has been created or populated.
 - The real working schedule and service durations have not been entered.
 - The current frontend still runs in demo mode and does not send bookings to this API.
