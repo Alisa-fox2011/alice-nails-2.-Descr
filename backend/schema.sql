@@ -37,3 +37,36 @@ ALTER TABLE bookings
 
 CREATE INDEX IF NOT EXISTS bookings_starts_at_idx ON bookings (starts_at);
 CREATE INDEX IF NOT EXISTS bookings_status_idx ON bookings (status);
+
+
+-- Owner-managed weekly schedule. New weekdays start closed until configured.
+CREATE TABLE IF NOT EXISTS weekly_schedule (
+  weekday SMALLINT PRIMARY KEY CHECK (weekday BETWEEN 0 AND 6),
+  is_working BOOLEAN NOT NULL DEFAULT FALSE,
+  start_time TIME,
+  end_time TIME,
+  CHECK (
+    (is_working = FALSE AND start_time IS NULL AND end_time IS NULL)
+    OR
+    (is_working = TRUE AND start_time IS NOT NULL AND end_time IS NOT NULL AND start_time < end_time)
+  )
+);
+
+INSERT INTO weekly_schedule (weekday, is_working)
+SELECT day_number, FALSE FROM generate_series(0, 6) AS day_number
+ON CONFLICT (weekday) DO NOTHING;
+
+-- One-off date overrides: closed day or special working hours.
+CREATE TABLE IF NOT EXISTS schedule_exceptions (
+  exception_date DATE PRIMARY KEY,
+  is_working BOOLEAN NOT NULL,
+  start_time TIME,
+  end_time TIME,
+  note TEXT NOT NULL DEFAULT '',
+  CHECK (
+    (is_working = FALSE AND start_time IS NULL AND end_time IS NULL)
+    OR
+    (is_working = TRUE AND start_time IS NOT NULL AND end_time IS NOT NULL AND start_time < end_time)
+  ),
+  CHECK (length(note) <= 160)
+);
