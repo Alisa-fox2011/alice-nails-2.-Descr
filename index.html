@@ -112,6 +112,12 @@
 </main>
 <footer>ALICE — NAILS WITH LOVE</footer>
 <script>
+  const tg = window.Telegram?.WebApp;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    try { tg.setHeaderColor('#fffaf7'); tg.setBackgroundColor('#f8f3f0'); } catch (_) {}
+  }
   const monthNames=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
   const times=['10:00','11:30','13:00','14:30','16:00','17:30'];
   const today=new Date(); today.setHours(0,0,0,0);
@@ -143,12 +149,14 @@
   }
   function selectDate(date){
     selectedDate=date;selectedTime=null;
+    tg?.HapticFeedback?.selectionChanged?.();
     selectedDateLabel.textContent=date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
     timeSlots.innerHTML='';
     times.forEach(time=>{
       const button=document.createElement('button');button.className='slot';button.textContent=time;
       button.addEventListener('click',()=>{
         selectedTime=time;
+        tg?.HapticFeedback?.selectionChanged?.();
         document.querySelectorAll('.slot').forEach(slot=>slot.classList.remove('selected'));
         button.classList.add('selected');updateConfirm();
       });
@@ -179,5 +187,6 @@
   });
   renderCalendar();
 </script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </body>
 </html>
