@@ -38,6 +38,11 @@ button.secondary{background:#eee3df;color:var(--ink)}button:disabled{opacity:.5;
 <button id="connect" disabled>Подключить панель</button>
 </div>
 <div class="card">
+<div class="card">
+<h2>Заявки и записи</h2>
+<p class="small">Просмотр записей за последние 30 дней и управление их статусом. Приём новых заявок остаётся закрытым.</p>
+<div id="bookings"><p class="small">Список загрузится после подключения сервера.</p></div>
+</div>
 <h2>Услуги и цены</h2>
 <p class="small">Добавляйте услуги, меняйте стоимость и длительность или временно скрывайте услугу.</p>
 <div id="services"><p class="small">Подключите сервер, чтобы загрузить услуги.</p></div>
@@ -118,7 +123,38 @@ async function loadPanel() {
   enableControls(true);
   renderServices(data.services || []);
   renderWeekly(data.weeklySchedule || []);
+  const bookingData = await api('/api/admin/bookings');
+  renderBookings(bookingData.bookings || []);
   showMessage('Данные студии загружены. Приём клиентских заявок по-прежнему закрыт.');
+}
+function renderBookings(bookings) {
+  $('bookings').replaceChildren();
+  if (!bookings.length) {
+    const p=document.createElement('p');p.className='small';p.textContent='Пока записей нет.';$('bookings').append(p);return;
+  }
+  bookings.forEach(booking => {
+    const item=document.createElement('div');item.className='service';
+    const title=document.createElement('strong');title.textContent=booking.service_name+' · '+booking.price_rub+' ₽';
+    const date=document.createElement('div');date.className='small';
+    const starts=new Date(booking.starts_at);
+    date.textContent=starts.toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})+' · '+booking.client_name+' · '+booking.client_phone;
+    const status=document.createElement('div');status.className='small';
+    const labels={pending:'Ожидает подтверждения',confirmed:'Подтверждена',cancelled:'Отменена'};
+    status.textContent='Статус: '+(labels[booking.status]||booking.status);
+    item.append(title,date,status);
+    if(booking.status!=='cancelled'){
+      const actions=document.createElement('div');actions.className='actions';
+      if(booking.status!=='confirmed'){
+        const approve=document.createElement('button');approve.textContent='Подтвердить';
+        approve.addEventListener('click',async()=>{try{await api('/api/admin/bookings/'+booking.id,{method:'PATCH',body:JSON.stringify({status:'confirmed'})});await loadPanel();showMessage('Запись подтверждена.');}catch(e){showMessage(e.message,true);}});
+        actions.append(approve);
+      }
+      const cancel=document.createElement('button');cancel.className='secondary';cancel.textContent='Отменить';
+      cancel.addEventListener('click',async()=>{if(!window.confirm('Отменить эту запись?'))return;try{await api('/api/admin/bookings/'+booking.id,{method:'PATCH',body:JSON.stringify({status:'cancelled'})});await loadPanel();showMessage('Запись отменена.');}catch(e){showMessage(e.message,true);}});
+      actions.append(cancel);item.append(actions);
+    }
+    $('bookings').append(item);
+  });
 }
 function renderServices(services) {
   $('services').replaceChildren();
