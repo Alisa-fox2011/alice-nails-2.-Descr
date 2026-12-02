@@ -212,6 +212,41 @@ admin.patch('/services/:id', async (req, res, next) => {
   }
 });
 
+
+admin.get('/bookings', async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT b.id, b.client_name, b.client_phone, b.starts_at, b.ends_at, b.status,
+              s.name AS service_name, s.price_rub
+       FROM bookings b
+       JOIN services s ON s.id = b.service_id
+       WHERE b.starts_at >= NOW() - INTERVAL '30 days'
+       ORDER BY b.starts_at ASC
+       LIMIT 100`
+    );
+    res.json({ bookings: result.rows });
+  } catch (error) { next(error); }
+});
+
+admin.patch('/bookings/:id', async (req, res, next) => {
+  const id = req.params.id;
+  const { status } = req.body || {};
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) ||
+      !['confirmed', 'cancelled'].includes(status)) {
+    return res.status(400).json({ error: 'Проверьте запись и её новый статус.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE bookings SET status = $2
+       WHERE id = $1 AND status <> 'cancelled'
+       RETURNING id, client_name, client_phone, starts_at, ends_at, status`,
+      [id, status]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'Активная запись не найдена.' });
+    res.json({ booking: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
 app.use('/api/admin', admin);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'alice-nails-api' }));
