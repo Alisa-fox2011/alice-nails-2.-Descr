@@ -133,6 +133,7 @@ const today=new Date(); today.setHours(0,0,0,0);
 let shownMonth=new Date(today.getFullYear(),today.getMonth(),1);
 let selectedDate=null, selectedService=null;
 let calendarData=new Map();
+let studioNow=null;
 const $=id=>document.getElementById(id);
 const calendarDays=$('calendarDays'), monthLabel=$('monthLabel');
 const selectedDateLabel=$('selectedDateLabel'), timeSlots=$('timeSlots');
@@ -156,7 +157,7 @@ async function loadServices(){
       const price=document.createElement('div');price.className='price';price.textContent=Number(service.price_rub).toLocaleString('ru-RU')+' ₽';
       const duration=document.createElement('p');duration.className='hint';duration.textContent=service.duration_minutes+' минут';
       const button=document.createElement('button');button.type='button';button.textContent='Выбрать услугу';
-      button.addEventListener('click',()=>{selectedService=service;$('serviceName').value=service.name+' · '+price.textContent; $('booking').scrollIntoView({behavior:'smooth'});});
+      button.addEventListener('click',()=>{selectedService=service;$('serviceName').value=service.name+' · '+price.textContent;if(selectedDate)showDay(selectedDate); $('booking').scrollIntoView({behavior:'smooth'});});
       info.append(name,price,duration,button);card.append(img,info);grid.append(card);
     });
     if(!(data.services||[]).length){const p=document.createElement('p');p.className='hint';p.textContent='Мастер пока не добавил услуги.';grid.append(p);}
@@ -172,6 +173,7 @@ async function loadCalendar(){
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||'Не удалось загрузить расписание.');
     calendarData=new Map((data.days||[]).map(day=>[day.date,day]));
+    studioNow=data.localNow||null;
     renderCalendar();
     showNotice('Показано расписание мастера. Онлайн-запись и отправка заявок отключены.');
     if(selectedDate)showDay(selectedDate);
@@ -211,12 +213,24 @@ function showDay(date){
   hours.textContent='Рабочее время: '+info.start_time+'–'+info.end_time;
   timeSlots.append(hours);
   if(info.note){const note=document.createElement('p');note.className='hint';note.textContent=info.note;timeSlots.append(note);}
-  if(info.busy?.length){
-    const heading=document.createElement('p');heading.className='hint';heading.textContent='Уже занято:';timeSlots.append(heading);
-    info.busy.forEach(item=>{const busy=document.createElement('div');busy.className='slot';busy.textContent=item.startTime+'–'+item.endTime;busy.setAttribute('aria-disabled','true');timeSlots.append(busy);});
-  }else{
-    const free=document.createElement('p');free.className='hint';free.textContent='На этот день пока нет сохранённых записей.';timeSlots.append(free);
+  if(!selectedService){
+    const prompt=document.createElement('p');prompt.className='hint';prompt.textContent='Выберите услугу выше — покажем свободные интервалы с учётом её длительности.';timeSlots.append(prompt);return;
   }
+  const toMinutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3,5));
+  const start=toMinutes(info.start_time),end=toMinutes(info.end_time);
+  const duration=Number(selectedService.duration_minutes)||0;
+  let shown=0;
+  for(let minute=start;minute+duration<=end;minute+=30){
+    const finish=minute+duration;
+    const overlaps=(info.busy||[]).some(item=>minute<toMinutes(item.endTime)&&finish>toMinutes(item.startTime));
+    const time=String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+    const endTime=String(Math.floor(finish/60)).padStart(2,'0')+':'+String(finish%60).padStart(2,'0');
+    if(studioNow?.date===dateKey(date)&&time<=studioNow.time)continue;
+    const slot=document.createElement('div');slot.className='slot';slot.textContent=time+'–'+endTime+(overlaps?' · занято':' · свободно');
+    slot.style.opacity=overlaps?'.45':'1';slot.setAttribute('aria-disabled','true');timeSlots.append(slot);shown++;
+  }
+  if(!shown){const empty=document.createElement('p');empty.className='hint';empty.textContent='На эту дату нет доступных интервалов для выбранной услуги.';timeSlots.append(empty);}
+  const lock=document.createElement('p');lock.className='hint';lock.textContent='Это только просмотр. Онлайн-запись пока закрыта.';timeSlots.append(lock);
 }
 $('prevMonth').addEventListener('click',()=>{
   const minMonth=new Date(today.getFullYear(),today.getMonth(),1);
