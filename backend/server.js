@@ -86,7 +86,12 @@ app.get('/api/services', async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.post('/api/bookings', telegramAuth, async (req, res, next) => {
+app.post('/api/bookings', (req, res, next) => {
+  if (process.env.BOOKING_ENABLED !== 'true') {
+    return res.status(423).json({ error: 'Онлайн-запись временно закрыта.' });
+  }
+  next();
+}, telegramAuth, async (req, res, next) => {
   const { serviceId, name, phone, startsAt } = req.body || {};
   if (!Number.isInteger(Number(serviceId)) ||
       typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 80 ||
