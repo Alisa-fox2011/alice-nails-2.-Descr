@@ -1,0 +1,42 @@
+name: Publish Telegram Mini App preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-preview
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this branch
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare static Mini App
+        run: |
+          mkdir -p public
+          cp index.html public/index.html
+          if [ -f admin.html ]; then cp admin.html public/admin.html; fi
+          touch public/.nojekyll
+
+      - name: Upload preview artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Publish preview
+        id: deployment
+        uses: actions/deploy-pages@v4
