@@ -296,6 +296,64 @@ app.get('/api/services', async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.get('/api/calendar', async (req, res, next) => {
+  const from = req.query.from;
+  const to = req.query.to;
+  const validDate = value => {
+    if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + 'T00:00:00Z');
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  if (!validDate(from) || !validDate(to) || to < from ||
+      (Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000 > 62) {
+    return res.status(400).json({ error: 'Укажите корректный период календаря не более 63 дней.' });
+  }
+
+  const timeZone = process.env.BOOKING_TIME_ZONE || 'Europe/Moscow';
+  try {
+    new Intl.DateTimeFormat('ru-RU', { timeZone }).format(new Date());
+    const [days, busy] = await Promise.all([
+      pool.query(
+        `SELECT to_char(d.day, 'YYYY-MM-DD') AS date,
+                COALESCE(e.is_working, w.is_working, FALSE) AS is_working,
+                CASE WHEN e.exception_date IS NOT NULL THEN e.start_time ELSE w.start_time END AS start_time,
+                CASE WHEN e.exception_date IS NOT NULL THEN e.end_time ELSE w.end_time END AS end_time,
+                COALESCE(e.note, '') AS note
+         FROM generate_series($1::date, $2::date, INTERVAL '1 day') AS d(day)
+         LEFT JOIN weekly_schedule w ON w.weekday = EXTRACT(DOW FROM d.day)::integer
+         LEFT JOIN schedule_exceptions e ON e.exception_date = d.day::date
+         ORDER BY d.day`,
+        [from, to]
+      ),
+      pool.query(
+        `SELECT to_char(starts_at AT TIME ZONE $3, 'YYYY-MM-DD') AS date,
+                to_char(starts_at AT TIME ZONE $3, 'HH24:MI') AS start_time,
+                to_char(ends_at AT TIME ZONE $3, 'HH24:MI') AS end_time
+         FROM bookings
+         WHERE status IN ('pending', 'confirmed')
+           AND starts_at < (($2::date + 1)::timestamp AT TIME ZONE $3)
+           AND ends_at > ($1::date::timestamp AT TIME ZONE $3)
+         ORDER BY starts_at`,
+        [from, to, timeZone]
+      )
+    ]);
+    const busyByDate = new Map();
+    for (const item of busy.rows) {
+      if (!busyByDate.has(item.date)) busyByDate.set(item.date, []);
+      busyByDate.get(item.date).push({ startTime: item.start_time, endTime: item.end_time });
+    }
+    res.json({
+      timeZone,
+      days: days.rows.map(day => ({
+        ...day,
+        start_time: day.start_time ? String(day.start_time).slice(0, 5) : null,
+        end_time: day.end_time ? String(day.end_time).slice(0, 5) : null,
+        busy: busyByDate.get(day.date) || []
+      }))
+    });
+  } catch (error) { next(error); }
+});
+
 app.post('/api/bookings', (req, res, next) => {
   if (process.env.BOOKING_ENABLED !== 'true') {
     return res.status(423).json({ error: 'Онлайн-запись временно закрыта.' });
