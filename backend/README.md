@@ -5,6 +5,7 @@ This folder contains the first backend implementation for the Telegram Mini App.
 ## Current scope
 - PostgreSQL schema for services and bookings.
 - API health check and service list.
+- Public read-only calendar endpoint (`/api/calendar`) returns working hours, date exceptions, and occupied intervals without exposing client names or phone numbers.
 - Booking creation with server-side service duration.
 - PostgreSQL exclusion constraint to prevent overlapping active bookings, even when two clients submit at nearly the same time.
 - Telegram Mini App `initData` signature and age validation.
@@ -28,7 +29,8 @@ This folder contains the first backend implementation for the Telegram Mini App.
 - No server has been provisioned or connected.
 - No database has been created or populated.
 - The real working schedule and service durations have not been entered.
-- The current frontend still runs in demo mode and does not send bookings to this API.
+- The customer frontend is prepared to load services and the read-only calendar from the API. Set `API_BASE_URL` in `index.html` to the deployed HTTPS API origin after deployment.
+- The customer interface keeps the booking form disabled; no booking request is sent.
 - New booking requests trigger a Telegram message to `ADMIN_CHAT_ID` when `TELEGRAM_BOT_TOKEN` and `ADMIN_CHAT_ID` are configured privately on the server. Delivery is best-effort and does not roll back a saved booking.
 - Notification time uses `BOOKING_TIME_ZONE` (default `Europe/Moscow`); change it to the studio's actual time zone before deployment.
 
