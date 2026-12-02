@@ -116,8 +116,8 @@ admin.put('/weekly-schedule/:weekday', async (req, res, next) => {
   if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 ||
       typeof isWorking !== 'boolean' ||
       (isWorking && (typeof startTime !== 'string' || typeof endTime !== 'string' ||
-       !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime) ||
-       !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime) || startTime >= endTime)) ||
+       !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ||
+       !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || startTime >= endTime)) ||
       (!isWorking && (startTime != null || endTime != null))) {
     return res.status(400).json({ error: 'Проверьте день и рабочие часы.' });
   }
@@ -139,11 +139,11 @@ admin.put('/weekly-schedule/:weekday', async (req, res, next) => {
 admin.put('/exceptions/:date', async (req, res, next) => {
   const date = req.params.date;
   const { isWorking, startTime, endTime, note = '' } = req.body || {};
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
       typeof isWorking !== 'boolean' || typeof note !== 'string' || note.length > 160 ||
       (isWorking && (typeof startTime !== 'string' || typeof endTime !== 'string' ||
-       !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime) ||
-       !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime) || startTime >= endTime)) ||
+       !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ||
+       !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || startTime >= endTime)) ||
       (!isWorking && (startTime != null || endTime != null))) {
     return res.status(400).json({ error: 'Проверьте дату и часы исключения.' });
   }
