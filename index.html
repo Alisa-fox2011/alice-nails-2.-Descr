@@ -58,6 +58,8 @@
     .confirm{border-radius:7px;padding:14px;font-size:13px;letter-spacing:.4px}
     .confirm:disabled{opacity:.45;cursor:not-allowed}
     .notice{display:none;margin-top:12px;padding:12px;border-radius:7px;background:#f4e9e6;color:#6d5553;font-size:12px;line-height:1.5}
+    .booking-closed{margin:0 auto 20px;max-width:520px;padding:15px 17px;border:1px solid var(--line);border-radius:9px;background:#f4e9e6;color:#6d5553;font-size:13px;line-height:1.6;text-align:center}
+    .service button:disabled,.booking button:disabled{opacity:.5;cursor:not-allowed}
     footer{text-align:center;padding:27px 15px;color:#a47d78;font-size:12px;letter-spacing:1px}
     @media(max-width:560px){main{padding:18px 13px 45px}.section{padding:22px 14px}.booking-layout{grid-template-columns:1fr}.service img{height:125px}.hero{padding-top:23px}}
     @media(max-width:360px){.service-grid{grid-template-columns:1fr}.service img{height:170px}}
@@ -85,6 +87,7 @@
 
   <section class="section booking" id="booking">
     <div class="section-title"><h2>Онлайн-запись</h2><p>Выберите удобную дату и свободное время</p></div>
+    <div class="booking-closed" role="status">Онлайн-запись временно закрыта. Мы готовим обновление сервиса. Пока можно посмотреть услуги и цены.</div>
     <div class="booking-layout">
       <div class="calendar-panel">
         <div class="calendar-head"><button class="month-nav" id="prevMonth" aria-label="Предыдущий месяц">‹</button><div class="month-label" id="monthLabel"></div><button class="month-nav" id="nextMonth" aria-label="Следующий месяц">›</button></div>
@@ -118,6 +121,8 @@
     tg.expand();
     try { tg.setHeaderColor('#fffaf7'); tg.setBackgroundColor('#f8f3f0'); } catch (_) {}
   }
+  // Запись закрыта до отдельного разрешения владельца проекта.
+  const BOOKING_ENABLED = false;
   const monthNames=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
   const times=['10:00','11:30','13:00','14:30','16:00','17:30'];
   const today=new Date(); today.setHours(0,0,0,0);
@@ -139,7 +144,7 @@
     for(let day=1;day<=count;day++){
       const date=new Date(shownMonth.getFullYear(),shownMonth.getMonth(),day);
       const button=document.createElement('button');button.className='day';button.textContent=day;
-      button.disabled=date<today;
+      button.disabled=!BOOKING_ENABLED || date<today;
       if(sameDay(date,today))button.classList.add('today');
       if(sameDay(date,selectedDate))button.classList.add('selected');
       button.setAttribute('aria-label',date.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}));
@@ -148,12 +153,14 @@
     }
   }
   function selectDate(date){
+    if(!BOOKING_ENABLED)return;
     selectedDate=date;selectedTime=null;
     tg?.HapticFeedback?.selectionChanged?.();
     selectedDateLabel.textContent=date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
     timeSlots.innerHTML='';
     times.forEach(time=>{
       const button=document.createElement('button');button.className='slot';button.textContent=time;
+      button.disabled=!BOOKING_ENABLED;
       button.addEventListener('click',()=>{
         selectedTime=time;
         tg?.HapticFeedback?.selectionChanged?.();
@@ -164,8 +171,9 @@
     });
     renderCalendar();updateConfirm();
   }
-  function updateConfirm(){confirmButton.disabled=!(selectedDate&&selectedTime)}
+  function updateConfirm(){confirmButton.disabled=!BOOKING_ENABLED || !(selectedDate&&selectedTime)}
   function chooseService(name){
+    if(!BOOKING_ENABLED)return;
     document.getElementById('serviceName').value=name;
     document.getElementById('booking').scrollIntoView({behavior:'smooth'});
   }
@@ -178,6 +186,7 @@
     shownMonth=new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,1);renderCalendar();
   });
   confirmButton.addEventListener('click',()=>{
+    if(!BOOKING_ENABLED)return;
     const name=document.getElementById('clientName').value.trim();
     const phone=document.getElementById('clientPhone').value.trim();
     if(!name||!phone){const notice=document.getElementById('demoNotice');notice.style.display='block';notice.textContent='Для демонстрации заполните имя и номер телефона.';return}
@@ -185,6 +194,14 @@
     const notice=document.getElementById('demoNotice');notice.style.display='block';
     notice.textContent='Демо-выбор готов: '+document.getElementById('serviceName').value+', '+date+' в '+selectedTime+'. Реальная заявка пока не отправляется — подключим Telegram и расписание мастера отдельно.';
   });
+  if(!BOOKING_ENABLED){
+    document.getElementById('clientName').disabled=true;
+    document.getElementById('clientPhone').disabled=true;
+    document.querySelectorAll('.service button').forEach(button=>{
+      button.disabled=true;
+      button.textContent='Скоро';
+    });
+  }
   renderCalendar();
 </script>
 </body>
