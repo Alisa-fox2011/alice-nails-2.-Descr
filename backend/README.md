@@ -8,6 +8,8 @@ This folder contains the first backend implementation for the Telegram Mini App.
 - Booking creation with server-side service duration.
 - PostgreSQL exclusion constraint to prevent overlapping active bookings, even when two clients submit at nearly the same time.
 - Telegram Mini App `initData` signature and age validation.
+- Customer booking is blocked by default: the API returns HTTP 423 unless `BOOKING_ENABLED=true` is explicitly set.
+- Automated regression test verifies that an unset booking switch keeps customer booking closed.
 - No bot token, database password, or other secret is stored in this repository.
 
 ## Intentionally not enabled yet
@@ -24,10 +26,17 @@ This folder contains the first backend implementation for the Telegram Mini App.
 4. Add services with their confirmed prices and durations.
 5. Deploy the API over HTTPS, then connect the Mini App frontend to it.
 
-Install and run:
+Run the automated safety test:
 ```sh
 npm install
+npm test
+```
+
+Install and run the API later:
+```sh
 npm start
 ```
+
+Keep `BOOKING_ENABLED=false` (or unset) during development. Do not set it to `true` until the owner explicitly decides to open customer bookings.
 
 The API requires `DATABASE_URL`. In production, Telegram authentication is mandatory.
