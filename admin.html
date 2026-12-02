@@ -162,7 +162,7 @@ function renderWeekly(schedule) {
     });
     wrap.append(dayName,checkWrap,start,end,save);$('weekly').append(wrap);
   });
-  document.querySelectorAll('[data-admin-control]').forEach(el=>el.disabled=!connected || (el.type==='time' && !el.value));
+  document.querySelectorAll('[data-admin-control]').forEach(el=>{if(el.type==='time'){const row=el.closest('.day');const enabled=row ? row.querySelector('input[type="checkbox"]').checked : connected;el.disabled=!connected||!enabled;}else{el.disabled=!connected;}});
 }
 $('connect').addEventListener('click',async()=>{try{await loadPanel();}catch(e){$('connection').textContent=e.message;showMessage(e.message,true);}});
 $('addService').addEventListener('click',async()=>{
