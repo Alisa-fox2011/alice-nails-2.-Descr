@@ -18,6 +18,12 @@ This folder contains the first backend implementation for the Telegram Mini App.
 - Set `ADMIN_TELEGRAM_USER_ID` to the owner's numeric Telegram user ID in the server's private environment. Never put it in frontend code or GitHub Pages.
 - All weekdays are seeded as closed; the owner must configure working hours after the database is deployed.
 
+## Owner booking management (prepared)
+- The protected owner API now lists bookings from the last 30 days and allows the owner to confirm or cancel an existing booking.
+- These endpoints are available only after Telegram `initData` verification and a matching `ADMIN_TELEGRAM_USER_ID`.
+- The owner panel includes a bookings section. It remains inactive until the API is deployed and `API_BASE_URL` is configured in `admin.html`.
+- This does not open customer booking: `BOOKING_ENABLED=false` remains the default and the customer booking endpoint continues to return HTTP 423.
+
 ## Intentionally not enabled yet
 - No server has been provisioned or connected.
 - No database has been created or populated.
