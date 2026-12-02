@@ -170,7 +170,9 @@ $('addService').addEventListener('click',async()=>{
   try{await api('/api/admin/services',{method:'POST',body:JSON.stringify({name,priceRub:price,durationMinutes:duration})});$('newName').value='';$('newPrice').value='';$('newDuration').value='';await loadPanel();showMessage('Услуга добавлена.');}
   catch(e){showMessage(e.message,true);}
 });
-$('specialMode').addEventListener('change',()=>{const open=$('specialMode').value==='open';$('specialStart').disabled=!connected||!open;$('specialEnd').disabled=!connected||!open;});
+function syncSpecialTimeInputs(){const open=connected && $('specialMode').value==='open';$('specialStart').disabled=!open;$('specialEnd').disabled=!open;}
+$('specialMode').addEventListener('change',syncSpecialTimeInputs);
+syncSpecialTimeInputs();
 $('saveException').addEventListener('click',async()=>{
   const date=$('specialDate').value,open=$('specialMode').value==='open';
   try{await api('/api/admin/exceptions/'+date,{method:'PUT',body:JSON.stringify({isWorking:open,startTime:open?$('specialStart').value:null,endTime:open?$('specialEnd').value:null,note:$('specialNote').value})});showMessage('Особая дата сохранена.');}
