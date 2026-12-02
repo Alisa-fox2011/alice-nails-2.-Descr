@@ -91,6 +91,42 @@ function adminAuth(req, res, next) {
   next();
 }
 
+async function notifyMasterAboutBooking(booking) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.ADMIN_CHAT_ID;
+  if (!token || !chatId) return;
+
+  const date = new Date(booking.starts_at).toLocaleString('ru-RU', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: process.env.BOOKING_TIME_ZONE || 'Europe/Moscow'
+  });
+  const message = [
+    'Новая заявка ALICE — Nails with Love',
+    'Услуга: ' + booking.service_name,
+    'Цена: ' + booking.price_rub + ' ₽',
+    'Клиент: ' + booking.client_name,
+    'Телефон: ' + booking.client_phone,
+    'Дата и время: ' + date,
+    'Статус: ожидает подтверждения'
+  ].join('\\n');
+
+  try {
+    const response = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text: message }),
+      signal: AbortSignal.timeout(5000)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) {
+      console.error('Telegram booking notification failed:', response.status);
+    }
+  } catch (error) {
+    console.error('Telegram booking notification failed:', error.name || 'network error');
+  }
+}
+
 const admin = express.Router();
 admin.use(adminAuth);
 
@@ -278,7 +314,7 @@ app.post('/api/bookings', (req, res, next) => {
   try {
     await client.query('BEGIN');
     const service = await client.query(
-      'SELECT id, duration_minutes FROM services WHERE id = $1 AND is_active = TRUE FOR SHARE',
+      'SELECT id, name, price_rub, duration_minutes FROM services WHERE id = $1 AND is_active = TRUE FOR SHARE',
       [Number(serviceId)]
     );
     if (!service.rowCount) {
@@ -302,6 +338,13 @@ app.post('/api/bookings', (req, res, next) => {
        req.telegramUser?.id || null]
     );
     await client.query('COMMIT');
+    void notifyMasterAboutBooking({
+      ...inserted.rows[0],
+      client_name: name.trim(),
+      client_phone: phone.trim(),
+      service_name: service.rows[0].name,
+      price_rub: service.rows[0].price_rub
+    });
     res.status(201).json({ booking: inserted.rows[0] });
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
