@@ -74,7 +74,7 @@
     <div class="eyebrow">Пространство красоты и заботы</div>
     <h1>Красота в каждой детали</h1>
     <p class="intro">Добро пожаловать в ALICE. Здесь каждая деталь создана с любовью — от аккуратного маникюра до вашего комфортного отдыха.</p>
-    <p class="telegram-greeting" id="telegramGreeting" hidden></p>
+    <p class="telegram-greeting" id="telegramGreeting">Добро пожаловать в ALICE!</p>
     <a class="primary" href="#services">СМОТРЕТЬ УСЛУГИ</a>
   </section>
 
@@ -127,7 +127,6 @@
     greeting.textContent = telegramUser?.first_name
       ? `Здравствуйте, ${telegramUser.first_name}! Рады видеть вас в ALICE.`
       : 'Добро пожаловать в ALICE — приложение открыто в Telegram.';
-    greeting.hidden = false;
   }
   if (tg) {
     tg.ready();
