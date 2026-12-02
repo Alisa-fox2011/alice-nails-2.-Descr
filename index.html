@@ -77,17 +77,14 @@
 
   <section class="section" id="services">
     <div class="section-title"><h2>Наши услуги</h2><p>Забота о красоте ваших рук</p></div>
-    <div class="service-grid">
-      <article class="service"><img src="https://images.unsplash.com/photo-1604654894610-df63bc536371?w=700" alt="Маникюр"><div class="service-info"><h3>Маникюр</h3><div class="price">800 ₽</div><button onclick="chooseService('Маникюр')">Записаться</button></div></article>
-      <article class="service"><img src="https://images.unsplash.com/photo-1610992015732-2449b76344bc?w=700" alt="Маникюр с покрытием"><div class="service-info"><h3>Маникюр + покрытие</h3><div class="price">1 800 ₽</div><button onclick="chooseService('Маникюр + покрытие')">Записаться</button></div></article>
-      <article class="service"><img src="https://images.unsplash.com/photo-1632345031435-8727f6897d53?w=700" alt="Снятие покрытия"><div class="service-info"><h3>Снятие покрытия</h3><div class="price">300 ₽</div><button onclick="chooseService('Снятие покрытия')">Записаться</button></div></article>
-      <article class="service"><img src="https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=700" alt="Дизайн ногтей"><div class="service-info"><h3>Дизайн ногтей</h3><div class="price">от 200 ₽</div><button onclick="chooseService('Дизайн ногтей')">Записаться</button></div></article>
+    <div class="service-grid" id="serviceGrid">
+      <p class="hint">Услуги и цены будут загружены из расписания студии после подключения сервера.</p>
     </div>
   </section>
 
   <section class="section booking" id="booking">
     <div class="section-title"><h2>Онлайн-запись</h2><p>Выберите удобную дату и свободное время</p></div>
-    <div class="booking-closed" role="status">Онлайн-запись временно закрыта. Мы готовим обновление сервиса. Пока можно посмотреть услуги и цены.</div>
+    <div class="booking-closed" role="status">Онлайн-запись временно закрыта. Сейчас доступен только просмотр услуг и рабочего расписания.</div>
     <div class="booking-layout">
       <div class="calendar-panel">
         <div class="calendar-head"><button class="month-nav" id="prevMonth" aria-label="Предыдущий месяц">‹</button><div class="month-label" id="monthLabel"></div><button class="month-nav" id="nextMonth" aria-label="Следующий месяц">›</button></div>
@@ -98,16 +95,16 @@
         <h3 class="time-title">Свободное время</h3>
         <p class="selected-date" id="selectedDateLabel">Сначала выберите дату</p>
         <div class="slots" id="timeSlots"></div>
-        <p class="hint">Время в календаре показано для демонстрации. Актуальное расписание мастера подключим на следующем этапе.</p>
+        <p class="hint" id="scheduleHint">Реальное расписание появится после подключения сервера. Отправка заявок отключена.</p>
       </div>
     </div>
     <div class="booking-form">
       <label for="serviceName">Услуга</label>
-      <input id="serviceName" value="Маникюр + покрытие" readonly>
+      <input id="serviceName" value="Услуга не выбрана" readonly>
       <label for="clientName">Ваше имя</label>
-      <input id="clientName" type="text" placeholder="Как к вам обращаться">
+      <input id="clientName" type="text" placeholder="Запись пока закрыта" disabled>
       <label for="clientPhone">Номер телефона</label>
-      <input id="clientPhone" type="tel" placeholder="+7 (___) ___-__-__">
+      <input id="clientPhone" type="tel" placeholder="Запись пока закрыта" disabled>
       <button class="confirm" id="confirmButton" disabled>Подтвердить выбор</button>
       <div class="notice" id="demoNotice" role="status"></div>
     </div>
@@ -115,94 +112,125 @@
 </main>
 <footer>ALICE — NAILS WITH LOVE</footer>
 <script>
-  const tg = window.Telegram?.WebApp;
-  if (tg) {
-    tg.ready();
-    tg.expand();
-    try { tg.setHeaderColor('#fffaf7'); tg.setBackgroundColor('#f8f3f0'); } catch (_) {}
-  }
-  // Запись закрыта до отдельного разрешения владельца проекта.
-  const BOOKING_ENABLED = false;
-  const monthNames=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
-  const times=['10:00','11:30','13:00','14:30','16:00','17:30'];
-  const today=new Date(); today.setHours(0,0,0,0);
-  let shownMonth=new Date(today.getFullYear(),today.getMonth(),1);
-  let selectedDate=null,selectedTime=null;
-  const calendarDays=document.getElementById('calendarDays');
-  const monthLabel=document.getElementById('monthLabel');
-  const selectedDateLabel=document.getElementById('selectedDateLabel');
-  const timeSlots=document.getElementById('timeSlots');
-  const confirmButton=document.getElementById('confirmButton');
-  function sameDay(a,b){return a&&b&&a.toDateString()===b.toDateString()}
-  function renderCalendar(){
-    monthLabel.textContent=monthNames[shownMonth.getMonth()]+' '+shownMonth.getFullYear();
-    calendarDays.innerHTML='';
-    const first=new Date(shownMonth.getFullYear(),shownMonth.getMonth(),1);
-    const offset=(first.getDay()+6)%7;
-    const count=new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,0).getDate();
-    for(let i=0;i<offset;i++){const blank=document.createElement('span');calendarDays.appendChild(blank)}
-    for(let day=1;day<=count;day++){
-      const date=new Date(shownMonth.getFullYear(),shownMonth.getMonth(),day);
-      const button=document.createElement('button');button.className='day';button.textContent=day;
-      button.disabled=!BOOKING_ENABLED || date<today;
-      if(sameDay(date,today))button.classList.add('today');
-      if(sameDay(date,selectedDate))button.classList.add('selected');
-      button.setAttribute('aria-label',date.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}));
-      button.addEventListener('click',()=>selectDate(date));
-      calendarDays.appendChild(button);
-    }
-  }
-  function selectDate(date){
-    if(!BOOKING_ENABLED)return;
-    selectedDate=date;selectedTime=null;
-    tg?.HapticFeedback?.selectionChanged?.();
-    selectedDateLabel.textContent=date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
-    timeSlots.innerHTML='';
-    times.forEach(time=>{
-      const button=document.createElement('button');button.className='slot';button.textContent=time;
-      button.disabled=!BOOKING_ENABLED;
-      button.addEventListener('click',()=>{
-        selectedTime=time;
-        tg?.HapticFeedback?.selectionChanged?.();
-        document.querySelectorAll('.slot').forEach(slot=>slot.classList.remove('selected'));
-        button.classList.add('selected');updateConfirm();
-      });
-      timeSlots.appendChild(button);
+'use strict';
+const tg = window.Telegram?.WebApp;
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor('#fffaf7'); tg.setBackgroundColor('#f8f3f0'); } catch (_) {}
+}
+
+// Заполняется HTTPS-адресом API после развёртывания сервера.
+const API_BASE_URL = '';
+const BOOKING_ENABLED = false;
+const monthNames=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const serviceImages=[
+  'https://images.unsplash.com/photo-1604654894610-df63bc536371?w=700',
+  'https://images.unsplash.com/photo-1610992015732-2449b76344bc?w=700',
+  'https://images.unsplash.com/photo-1632345031435-8727f6897d53?w=700',
+  'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=700'
+];
+const today=new Date(); today.setHours(0,0,0,0);
+let shownMonth=new Date(today.getFullYear(),today.getMonth(),1);
+let selectedDate=null, selectedService=null;
+let calendarData=new Map();
+const $=id=>document.getElementById(id);
+const calendarDays=$('calendarDays'), monthLabel=$('monthLabel');
+const selectedDateLabel=$('selectedDateLabel'), timeSlots=$('timeSlots');
+const confirmButton=$('confirmButton');
+function dateKey(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')}
+function parseDate(value){const [y,m,d]=value.split('-').map(Number);return new Date(y,m-1,d)}
+function sameDay(a,b){return a&&b&&a.toDateString()===b.toDateString()}
+function showNotice(message){$('scheduleHint').textContent=message}
+async function loadServices(){
+  if(!API_BASE_URL)return;
+  try{
+    const response=await fetch(API_BASE_URL+'/api/services');
+    if(!response.ok)throw new Error('Не удалось загрузить услуги.');
+    const data=await response.json();
+    const grid=$('serviceGrid');grid.replaceChildren();
+    (data.services||[]).forEach((service,index)=>{
+      const card=document.createElement('article');card.className='service';
+      const img=document.createElement('img');img.src=serviceImages[index%serviceImages.length];img.alt=service.name;
+      const info=document.createElement('div');info.className='service-info';
+      const name=document.createElement('h3');name.textContent=service.name;
+      const price=document.createElement('div');price.className='price';price.textContent=Number(service.price_rub).toLocaleString('ru-RU')+' ₽';
+      const duration=document.createElement('p');duration.className='hint';duration.textContent=service.duration_minutes+' минут';
+      const button=document.createElement('button');button.type='button';button.textContent='Выбрать услугу';
+      button.addEventListener('click',()=>{selectedService=service;$('serviceName').value=service.name+' · '+price.textContent; $('booking').scrollIntoView({behavior:'smooth'});});
+      info.append(name,price,duration,button);card.append(img,info);grid.append(card);
     });
-    renderCalendar();updateConfirm();
+    if(!(data.services||[]).length){const p=document.createElement('p');p.className='hint';p.textContent='Мастер пока не добавил услуги.';grid.append(p);}
+  }catch(error){showNotice(error.message);}
+}
+async function loadCalendar(){
+  if(!API_BASE_URL){calendarData.clear();renderCalendar();showNotice('Сервер пока не подключён. Реальное расписание появится после его настройки.');return;}
+  const first=new Date(shownMonth.getFullYear(),shownMonth.getMonth(),1);
+  const last=new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,0);
+  try{
+    const url=API_BASE_URL+'/api/calendar?from='+dateKey(first)+'&to='+dateKey(last);
+    const response=await fetch(url);
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||'Не удалось загрузить расписание.');
+    calendarData=new Map((data.days||[]).map(day=>[day.date,day]));
+    renderCalendar();
+    showNotice('Показано расписание мастера. Онлайн-запись и отправка заявок отключены.');
+    if(selectedDate)showDay(selectedDate);
+  }catch(error){calendarData.clear();renderCalendar();showNotice(error.message);}
+}
+function renderCalendar(){
+  monthLabel.textContent=monthNames[shownMonth.getMonth()]+' '+shownMonth.getFullYear();
+  calendarDays.replaceChildren();
+  const first=new Date(shownMonth.getFullYear(),shownMonth.getMonth(),1);
+  const offset=(first.getDay()+6)%7;
+  const count=new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,0).getDate();
+  for(let i=0;i<offset;i++)calendarDays.append(document.createElement('span'));
+  for(let day=1;day<=count;day++){
+    const date=new Date(shownMonth.getFullYear(),shownMonth.getMonth(),day);
+    const key=dateKey(date), info=calendarData.get(key);
+    const button=document.createElement('button');button.type='button';button.className='day';button.textContent=day;
+    button.disabled=!API_BASE_URL||date<today||!info||!info.is_working;
+    if(sameDay(date,today))button.classList.add('today');
+    if(sameDay(date,selectedDate))button.classList.add('selected');
+    if(info?.is_working)button.title=(info.start_time||'')+'–'+(info.end_time||'');
+    button.setAttribute('aria-label',date.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}));
+    button.addEventListener('click',()=>selectDate(date));
+    calendarDays.append(button);
   }
-  function updateConfirm(){confirmButton.disabled=!BOOKING_ENABLED || !(selectedDate&&selectedTime)}
-  function chooseService(name){
-    if(!BOOKING_ENABLED)return;
-    document.getElementById('serviceName').value=name;
-    document.getElementById('booking').scrollIntoView({behavior:'smooth'});
+}
+function selectDate(date){
+  const info=calendarData.get(dateKey(date));
+  if(!info?.is_working)return;
+  selectedDate=date;showDay(date);renderCalendar();
+  tg?.HapticFeedback?.selectionChanged?.();
+}
+function showDay(date){
+  const info=calendarData.get(dateKey(date));if(!info)return;
+  selectedDateLabel.textContent=date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+  timeSlots.replaceChildren();
+  const hours=document.createElement('p');hours.className='hint';
+  hours.textContent='Рабочее время: '+info.start_time+'–'+info.end_time;
+  timeSlots.append(hours);
+  if(info.note){const note=document.createElement('p');note.className='hint';note.textContent=info.note;timeSlots.append(note);}
+  if(info.busy?.length){
+    const heading=document.createElement('p');heading.className='hint';heading.textContent='Уже занято:';timeSlots.append(heading);
+    info.busy.forEach(item=>{const busy=document.createElement('div');busy.className='slot';busy.textContent=item.startTime+'–'+item.endTime;busy.setAttribute('aria-disabled','true');timeSlots.append(busy);});
+  }else{
+    const free=document.createElement('p');free.className='hint';free.textContent='На этот день пока нет сохранённых записей.';timeSlots.append(free);
   }
-  document.getElementById('prevMonth').addEventListener('click',()=>{
-    const minMonth=new Date(today.getFullYear(),today.getMonth(),1);
-    const candidate=new Date(shownMonth.getFullYear(),shownMonth.getMonth()-1,1);
-    if(candidate>=minMonth){shownMonth=candidate;renderCalendar()}
-  });
-  document.getElementById('nextMonth').addEventListener('click',()=>{
-    shownMonth=new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,1);renderCalendar();
-  });
-  confirmButton.addEventListener('click',()=>{
-    if(!BOOKING_ENABLED)return;
-    const name=document.getElementById('clientName').value.trim();
-    const phone=document.getElementById('clientPhone').value.trim();
-    if(!name||!phone){const notice=document.getElementById('demoNotice');notice.style.display='block';notice.textContent='Для демонстрации заполните имя и номер телефона.';return}
-    const date=selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
-    const notice=document.getElementById('demoNotice');notice.style.display='block';
-    notice.textContent='Демо-выбор готов: '+document.getElementById('serviceName').value+', '+date+' в '+selectedTime+'. Реальная заявка пока не отправляется — подключим Telegram и расписание мастера отдельно.';
-  });
-  if(!BOOKING_ENABLED){
-    document.getElementById('clientName').disabled=true;
-    document.getElementById('clientPhone').disabled=true;
-    document.querySelectorAll('.service button').forEach(button=>{
-      button.disabled=true;
-      button.textContent='Скоро';
-    });
-  }
-  renderCalendar();
+}
+$('prevMonth').addEventListener('click',()=>{
+  const minMonth=new Date(today.getFullYear(),today.getMonth(),1);
+  const candidate=new Date(shownMonth.getFullYear(),shownMonth.getMonth()-1,1);
+  if(candidate>=minMonth){shownMonth=candidate;selectedDate=null;selectedDateLabel.textContent='Выберите рабочий день';timeSlots.replaceChildren();loadCalendar();}
+});
+$('nextMonth').addEventListener('click',()=>{
+  shownMonth=new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,1);selectedDate=null;selectedDateLabel.textContent='Выберите рабочий день';timeSlots.replaceChildren();loadCalendar();
+});
+confirmButton.disabled=true;
+confirmButton.textContent='Онлайн-запись закрыта';
+$('clientName').disabled=true;$('clientPhone').disabled=true;
+loadServices();
+loadCalendar();
 </script>
 </body>
 </html>
