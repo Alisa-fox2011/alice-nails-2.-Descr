@@ -285,7 +285,14 @@ admin.patch('/bookings/:id', async (req, res, next) => {
 
 app.use('/api/admin', admin);
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'alice-nails-api' }));
+app.get('/api/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, service: 'alice-nails-api', database: 'connected' });
+  } catch {
+    res.status(503).json({ ok: false, service: 'alice-nails-api', database: 'unavailable' });
+  }
+});
 
 app.get('/api/services', async (_req, res, next) => {
   try {
