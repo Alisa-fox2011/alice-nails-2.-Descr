@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f3f0">
+<title>ALICE — Панель мастера</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f8f3f0;--paper:#fffaf7;--ink:#493b3b;--muted:#927b7b;--rose:#9c7772;--line:#eadbd7;--soft:#f4e9e6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px Arial,sans-serif}
+header{text-align:center;padding:25px 15px;background:var(--paper);border-bottom:1px solid var(--line)}
+.brand{font:30px Georgia,serif;letter-spacing:6px}.sub{font-size:10px;letter-spacing:3px;color:var(--muted);margin-top:6px}
+main{max-width:760px;margin:auto;padding:20px 14px 50px}
+h1,h2{font-family:Georgia,serif;font-weight:normal}h1{text-align:center;font-size:29px}h2{font-size:22px;margin:0 0 15px}
+.card{background:var(--paper);padding:19px;border:1px solid var(--line);border-radius:12px;margin:15px 0}
+.status{padding:13px;border-radius:8px;background:var(--soft);line-height:1.55;margin-bottom:12px}
+.small{font-size:12px;color:var(--muted);line-height:1.55}
+label{display:block;font-size:12px;margin:12px 0 6px}
+input,select,button{font:inherit}input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:7px;background:white;color:var(--ink)}
+button{border:0;border-radius:7px;background:var(--rose);color:white;padding:12px 15px;cursor:pointer}
+button.secondary{background:#eee3df;color:var(--ink)}button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.service{border-top:1px solid var(--line);padding:13px 0}
+.service strong{display:block;margin-bottom:5px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.day{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end;border-top:1px solid var(--line);padding:12px 0}
+#message{white-space:pre-wrap;margin-top:12px;line-height:1.5}.hidden{display:none}
+@media(max-width:420px){.row{grid-template-columns:1fr}.day{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><div class="brand">ALICE</div><div class="sub">ПАНЕЛЬ МАСТЕРА</div></header>
+<main>
+<h1>Управление студией</h1>
+<div class="card">
+<div class="status" id="connection">Панель подготовлена. Сервер ещё не подключён.</div>
+<p class="small">Панель доступна только владельцу Telegram-аккаунта, ID которого будет указан в закрытых настройках сервера. Не отправляйте ссылку посторонним.</p>
+<label for="apiUrl">Адрес API (будет выдан при подключении сервера)</label>
+<input id="apiUrl" placeholder="Пока не настроен" disabled>
+<button id="connect" disabled style="margin-top:12px">Подключить панель</button>
+</div>
+<div class="card">
+<h2>Услуги и цены</h2>
+<p class="small">Здесь можно будет добавлять услуги, менять стоимость и длительность, а также временно скрывать услугу. Изменения пока недоступны до подключения защищённого сервера.</p>
+<div id="services"><p class="small">Ожидается подключение сервера.</p></div>
+</div>
+<div class="card">
+<h2>Рабочее расписание</h2>
+<p class="small">Для каждого дня недели можно будет задать рабочие часы или выходной. По умолчанию все дни закрыты.</p>
+<div id="weekly"></div>
+</div>
+<div class="card">
+<h2>Особые даты</h2>
+<p class="small">Можно будет добавить выходной или отдельные часы на выбранную дату.</p>
+<div class="row"><div><label for="specialDate">Дата</label><input id="specialDate" type="date" disabled></div><div><label for="specialMode">Режим</label><select id="specialMode" disabled><option value="closed">Выходной</option><option value="open">Рабочие часы</option></select></div></div>
+<div class="row"><div><label for="specialStart">Начало</label><input id="specialStart" type="time" disabled></div><div><label for="specialEnd">Окончание</label><input id="specialEnd" type="time" disabled></div></div>
+<label for="specialNote">Примечание</label><input id="specialNote" maxlength="160" placeholder="Например: отпуск" disabled>
+<button disabled style="margin-top:12px">Сохранить особую дату</button>
+</div>
+<div class="card"><h2>Запись клиентов</h2><div class="status">ЗАКРЫТА. Будет оставаться закрытой, пока владелец проекта отдельно не разрешит открыть запись.</div><p class="small">Управление доступом к клиентской записи не будет включаться случайно при редактировании расписания.</p></div>
+<div id="message" role="status" class="small"></div>
+</main>
+<script>
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#fffaf7');tg.setBackgroundColor('#f8f3f0')}catch(_){}}
+const days=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+document.getElementById('weekly').innerHTML=days.map(day=>'<div class="day"><strong>'+day+'</strong><span class="small">Выходной — пока не настроено</span></div>').join('');
+</script>
+</body></html>
