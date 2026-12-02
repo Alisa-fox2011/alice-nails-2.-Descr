@@ -65,6 +65,7 @@ button.secondary{background:#eee3df;color:var(--ink)}button:disabled{opacity:.5;
 <div class="row"><div><label for="specialStart">Начало</label><input id="specialStart" type="time" value="10:00" disabled></div><div><label for="specialEnd">Окончание</label><input id="specialEnd" type="time" value="18:00" disabled></div></div>
 <label for="specialNote">Примечание</label><input id="specialNote" maxlength="160" placeholder="Например: отпуск" disabled>
 <button id="saveException" disabled style="margin-top:12px">Сохранить особую дату</button>
+<div id="exceptions" class="small" style="margin-top:14px"><p>Сохранённые особые даты появятся после подключения сервера.</p></div>
 </div>
 <div class="card">
 <h2>Запись клиентов</h2>
@@ -123,6 +124,7 @@ async function loadPanel() {
   enableControls(true);
   renderServices(data.services || []);
   renderWeekly(data.weeklySchedule || []);
+  renderExceptions(data.exceptions || []);
   const bookingData = await api('/api/admin/bookings');
   renderBookings(bookingData.bookings || []);
   showMessage('Данные студии загружены. Приём клиентских заявок по-прежнему закрыт.');
@@ -177,6 +179,42 @@ function renderServices(services) {
     const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=service.is_active?'Скрыть':'Показать';
     toggle.onclick=async()=>{try{await api('/api/admin/services/'+service.id,{method:'PATCH',body:JSON.stringify({isActive:!service.is_active})});await loadPanel();showMessage('Статус услуги изменён.');}catch(e){showMessage(e.message,true);}};
     actions.append(edit,toggle);item.append(title,info,actions);$('services').append(item);
+  });
+}
+function renderExceptions(exceptions) {
+  const container = $('exceptions');
+  container.replaceChildren();
+  const heading = document.createElement('strong');
+  heading.textContent = 'Сохранённые особые даты';
+  container.append(heading);
+  if (!exceptions.length) {
+    const empty = document.createElement('p');
+    empty.className = 'small';
+    empty.textContent = 'Особые даты пока не добавлены.';
+    container.append(empty);
+    return;
+  }
+  exceptions.forEach(exception => {
+    const item = document.createElement('div');
+    item.className = 'service';
+    const date = document.createElement('strong');
+    const parsedDate = new Date(exception.exception_date + 'T00:00:00');
+    date.textContent = Number.isNaN(parsedDate.getTime())
+      ? exception.exception_date
+      : parsedDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    const details = document.createElement('div');
+    details.className = 'small';
+    details.textContent = exception.is_working
+      ? 'Рабочие часы: ' + String(exception.start_time).slice(0, 5) + '–' + String(exception.end_time).slice(0, 5)
+      : 'Выходной';
+    item.append(date, details);
+    if (exception.note) {
+      const note = document.createElement('div');
+      note.className = 'small';
+      note.textContent = exception.note;
+      item.append(note);
+    }
+    container.append(item);
   });
 }
 function renderWeekly(schedule) {
