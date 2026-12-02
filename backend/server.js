@@ -75,6 +75,145 @@ function telegramAuth(req, res, next) {
   next();
 }
 
+
+function adminAuth(req, res, next) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const adminId = process.env.ADMIN_TELEGRAM_USER_ID;
+  if (!token || !adminId) {
+    return res.status(503).json({ error: 'Панель мастера ещё не настроена.' });
+  }
+  const user = verifyTelegramInitData(req.get('X-Telegram-Init-Data'), token);
+  if (!user) return res.status(401).json({ error: 'Откройте панель через Telegram.' });
+  if (String(user.id) !== String(adminId)) {
+    return res.status(403).json({ error: 'Доступ разрешён только мастеру.' });
+  }
+  req.telegramUser = user;
+  next();
+}
+
+const admin = express.Router();
+admin.use(adminAuth);
+
+admin.get('/overview', async (_req, res, next) => {
+  try {
+    const [services, weekly, exceptions] = await Promise.all([
+      pool.query('SELECT id, name, price_rub, duration_minutes, is_active FROM services ORDER BY id'),
+      pool.query('SELECT weekday, is_working, start_time, end_time FROM weekly_schedule ORDER BY weekday'),
+      pool.query('SELECT exception_date, is_working, start_time, end_time, note FROM schedule_exceptions WHERE exception_date >= CURRENT_DATE ORDER BY exception_date LIMIT 90')
+    ]);
+    res.json({
+      bookingEnabled: process.env.BOOKING_ENABLED === 'true',
+      services: services.rows,
+      weeklySchedule: weekly.rows,
+      exceptions: exceptions.rows
+    });
+  } catch (error) { next(error); }
+});
+
+admin.put('/weekly-schedule/:weekday', async (req, res, next) => {
+  const weekday = Number(req.params.weekday);
+  const { isWorking, startTime, endTime } = req.body || {};
+  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 ||
+      typeof isWorking !== 'boolean' ||
+      (isWorking && (typeof startTime !== 'string' || typeof endTime !== 'string' ||
+       !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime) ||
+       !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime) || startTime >= endTime)) ||
+      (!isWorking && (startTime != null || endTime != null))) {
+    return res.status(400).json({ error: 'Проверьте день и рабочие часы.' });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO weekly_schedule (weekday, is_working, start_time, end_time)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (weekday) DO UPDATE SET
+         is_working = EXCLUDED.is_working,
+         start_time = EXCLUDED.start_time,
+         end_time = EXCLUDED.end_time
+       RETURNING weekday, is_working, start_time, end_time`,
+      [weekday, isWorking, isWorking ? startTime : null, isWorking ? endTime : null]
+    );
+    res.json({ schedule: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
+admin.put('/exceptions/:date', async (req, res, next) => {
+  const date = req.params.date;
+  const { isWorking, startTime, endTime, note = '' } = req.body || {};
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+      typeof isWorking !== 'boolean' || typeof note !== 'string' || note.length > 160 ||
+      (isWorking && (typeof startTime !== 'string' || typeof endTime !== 'string' ||
+       !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime) ||
+       !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime) || startTime >= endTime)) ||
+      (!isWorking && (startTime != null || endTime != null))) {
+    return res.status(400).json({ error: 'Проверьте дату и часы исключения.' });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO schedule_exceptions (exception_date, is_working, start_time, end_time, note)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (exception_date) DO UPDATE SET
+         is_working = EXCLUDED.is_working,
+         start_time = EXCLUDED.start_time,
+         end_time = EXCLUDED.end_time,
+         note = EXCLUDED.note
+       RETURNING exception_date, is_working, start_time, end_time, note`,
+      [date, isWorking, isWorking ? startTime : null, isWorking ? endTime : null, note.trim()]
+    );
+    res.json({ exception: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
+admin.post('/services', async (req, res, next) => {
+  const { name, priceRub, durationMinutes } = req.body || {};
+  if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 100 ||
+      !Number.isInteger(priceRub) || priceRub < 0 ||
+      !Number.isInteger(durationMinutes) || durationMinutes < 10 || durationMinutes > 600) {
+    return res.status(400).json({ error: 'Проверьте название, цену и длительность услуги.' });
+  }
+  try {
+    const result = await pool.query(
+      'INSERT INTO services (name, price_rub, duration_minutes) VALUES ($1, $2, $3) RETURNING id, name, price_rub, duration_minutes, is_active',
+      [name.trim(), priceRub, durationMinutes]
+    );
+    res.status(201).json({ service: result.rows[0] });
+  } catch (error) {
+    if (error.code === '23505') return res.status(409).json({ error: 'Услуга с таким названием уже есть.' });
+    next(error);
+  }
+});
+
+admin.patch('/services/:id', async (req, res, next) => {
+  const id = Number(req.params.id);
+  const { name, priceRub, durationMinutes, isActive } = req.body || {};
+  if (!Number.isSafeInteger(id) || id < 1 ||
+      (name !== undefined && (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 100)) ||
+      (priceRub !== undefined && (!Number.isInteger(priceRub) || priceRub < 0)) ||
+      (durationMinutes !== undefined && (!Number.isInteger(durationMinutes) || durationMinutes < 10 || durationMinutes > 600)) ||
+      (isActive !== undefined && typeof isActive !== 'boolean') ||
+      !['name', 'priceRub', 'durationMinutes', 'isActive'].some(key => req.body && req.body[key] !== undefined)) {
+    return res.status(400).json({ error: 'Проверьте данные услуги.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE services SET
+         name = COALESCE($2, name),
+         price_rub = COALESCE($3, price_rub),
+         duration_minutes = COALESCE($4, duration_minutes),
+         is_active = COALESCE($5, is_active)
+       WHERE id = $1
+       RETURNING id, name, price_rub, duration_minutes, is_active`,
+      [id, name === undefined ? null : name.trim(), priceRub ?? null, durationMinutes ?? null, isActive ?? null]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'Услуга не найдена.' });
+    res.json({ service: result.rows[0] });
+  } catch (error) {
+    if (error.code === '23505') return res.status(409).json({ error: 'Услуга с таким названием уже есть.' });
+    next(error);
+  }
+});
+
+app.use('/api/admin', admin);
+
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'alice-nails-api' }));
 
 app.get('/api/services', async (_req, res, next) => {
