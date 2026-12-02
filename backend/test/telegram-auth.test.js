@@ -14,7 +14,7 @@ function makeInitData(botToken, user, authDate = Math.floor(Date.now() / 1000)) 
   const dataCheckString = [...params.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => key + '=' + value)
-    .join('\\n');
+    .join('\n');
   const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
   const hash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
   params.set('hash', hash);
