@@ -1,220 +1,62 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <meta name="theme-color" content="#f8f3f0">
-  <meta name="description" content="ALICE — Nails with Love. Маникюр и онлайн-запись.">
-  <title>ALICE — Nails with Love</title>
-  <style>
-    :root{--bg:#f8f3f0;--paper:#fffaf7;--ink:#493b3b;--muted:#927b7b;--rose:#bd9295;--rose-dark:#9c7772;--line:#eadbd7;--soft:#f4e9e6}
-    *{box-sizing:border-box}
-    html{scroll-behavior:smooth}
-    body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,sans-serif}
-    header{padding:27px 18px 24px;text-align:center;background:var(--paper);border-bottom:1px solid #f0e5e1}
-    .brand{font:36px Georgia,serif;letter-spacing:7px}
-    .subtitle{margin-top:7px;color:#a47d78;letter-spacing:3px;font-size:10px}
-    main{max-width:760px;margin:0 auto;padding:28px 18px 60px}
-    .hero{text-align:center;padding:30px 8px 26px}
-    .eyebrow{font-size:10px;letter-spacing:3px;color:var(--rose-dark);text-transform:uppercase}
-    h1{font:normal clamp(30px,7vw,42px) Georgia,serif;margin:13px 0 12px}
-    .intro{max-width:470px;margin:0 auto;color:#786765;line-height:1.75;font-size:14px}
-    .telegram-greeting{margin:13px auto 0;color:var(--rose-dark);font-size:13px;font-weight:bold}
-    .primary{display:inline-block;margin-top:22px;padding:15px 27px;background:var(--rose-dark);color:#fff;text-decoration:none;letter-spacing:1px;border-radius:3px;font-size:12px}
-    .section{margin-top:34px;background:var(--paper);padding:25px 20px;border-radius:13px;box-shadow:0 8px 28px #8050500b}
-    .section-title{text-align:center;margin-bottom:22px}
-    h2{font:normal 26px Georgia,serif;margin:0 0 8px}
-    .section-title p{margin:0;color:var(--muted);font-size:13px}
-    .service-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
-    .service{background:#fff;border:1px solid #f0e5e1;border-radius:11px;overflow:hidden}
-    .service img{display:block;width:100%;height:145px;object-fit:cover}
-    .service-info{padding:13px}
-    .service h3{font-size:14px;margin:0 0 8px}
-    .price{color:#ad777d;font-weight:bold;font-size:14px;margin-bottom:12px}
-    .service button,.confirm{width:100%;border:0;border-radius:20px;padding:11px 8px;background:var(--rose);color:white;font-size:12px;cursor:pointer}
-    button:focus-visible,a:focus-visible{outline:3px solid #c28d91;outline-offset:3px}
-    .booking{scroll-margin-top:15px}
-    .booking-layout{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-    .calendar-panel,.time-panel{background:#fff;border:1px solid #f0e5e1;border-radius:11px;padding:15px}
-    .calendar-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-    .month-label{font:18px Georgia,serif;text-transform:capitalize}
-    .month-nav{width:32px;height:32px;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--ink);font-size:18px;cursor:pointer}
-    .weekdays,.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
-    .weekdays{margin-bottom:7px;color:#a58e8b;font-size:10px}
-    .day{aspect-ratio:1;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:12px;cursor:pointer}
-    .day:disabled{color:#d8cdca;cursor:default}
-    .day:not(:disabled):hover{background:var(--soft)}
-    .day.selected{background:var(--rose-dark);color:#fff}
-    .day.today{box-shadow:inset 0 0 0 1px var(--rose)}
-    .time-title{font:18px Georgia,serif;margin:0 0 5px}
-    .selected-date{font-size:11px;color:var(--muted);margin:0 0 15px}
-    .slots{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-    .slot{padding:11px 5px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font-size:12px;cursor:pointer}
-    .slot:hover{border-color:var(--rose)}
-    .slot.selected{background:var(--rose-dark);border-color:var(--rose-dark);color:#fff}
-    .hint{font-size:11px;line-height:1.5;color:#a58e8b;margin:14px 0 0}
-    .booking-form{margin-top:18px;padding-top:17px;border-top:1px solid #f0e5e1}
-    .booking-form label{display:block;font-size:12px;margin:0 0 7px}
-    .booking-form input{width:100%;padding:13px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:14px;margin-bottom:12px;color:var(--ink)}
-    .confirm{border-radius:7px;padding:14px;font-size:13px;letter-spacing:.4px}
-    .confirm:disabled{opacity:.45;cursor:not-allowed}
-    .notice{display:none;margin-top:12px;padding:12px;border-radius:7px;background:#f4e9e6;color:#6d5553;font-size:12px;line-height:1.5}
-    .booking-closed{margin:0 auto 20px;max-width:520px;padding:15px 17px;border:1px solid var(--line);border-radius:9px;background:#f4e9e6;color:#6d5553;font-size:13px;line-height:1.6;text-align:center}
-    .service button:disabled,.booking button:disabled{opacity:.5;cursor:not-allowed}
-    footer{text-align:center;padding:27px 15px;color:#a47d78;font-size:12px;letter-spacing:1px}
-    @media(max-width:560px){main{padding:18px 13px 45px}.section{padding:22px 14px}.booking-layout{grid-template-columns:1fr}.service img{height:125px}.hero{padding-top:23px}}
-    @media(max-width:360px){.service-grid{grid-template-columns:1fr}.service img{height:170px}}
-  </style>
-</head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f3f0">
+<meta name="mobile-web-app-capable" content="yes">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>ALICE — Nails with Love</title>
+<style>
+:root{--bg:#f7f1ee;--paper:#fffdfa;--ink:#463735;--muted:#8d7773;--rose:#a87979;--rose2:#c69b9a;--line:#eadbd5;--soft:#f3e8e4;--green:#627e6c;--red:#a85f5f}
+*{box-sizing:border-box}body{margin:0;padding-bottom:env(safe-area-inset-bottom);background:var(--bg);color:var(--ink);font:15px Arial,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}header{background:var(--paper);border-bottom:1px solid var(--line);padding:19px 16px;text-align:center}.brand{font:34px Georgia,serif;letter-spacing:7px}.sub{font-size:10px;letter-spacing:3px;color:var(--rose);margin-top:5px}.tabs{display:flex;justify-content:center;gap:8px;padding:13px;background:#f7f1ee;position:sticky;top:0;z-index:5}.tab{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:11px 17px;border-radius:22px;font-size:12px}.tab.active{background:var(--rose);border-color:var(--rose);color:white}.wrap{max-width:900px;margin:auto;padding:17px 14px 55px}.hero{text-align:center;padding:29px 12px 25px}.eyebrow{font-size:10px;letter-spacing:3px;color:var(--rose);text-transform:uppercase}h1{font:normal clamp(30px,7vw,43px) Georgia,serif;margin:13px 0}.intro{max-width:520px;margin:auto;color:var(--muted);line-height:1.7;font-size:14px}.section{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:22px;margin:17px 0;box-shadow:0 7px 25px #60404008}.sect-title{text-align:center;margin:0 0 18px;font:normal 25px Georgia,serif}.muted{color:var(--muted);font-size:12px;line-height:1.55}.services{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.service{border:1px solid var(--line);border-radius:11px;padding:15px;background:#fff}.service h3{font-size:15px;margin:0 0 8px}.price{color:var(--rose);font-weight:bold;font-size:15px;margin-bottom:12px}.btn{border:0;border-radius:7px;background:var(--rose);color:white;padding:11px 15px}.btn.secondary{background:var(--soft);color:var(--ink)}.btn.danger{background:#f4e3e1;color:#8b4545}.btn:disabled{opacity:.45;cursor:not-allowed}.booking-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.panel{border:1px solid var(--line);border-radius:10px;padding:14px;background:white}.monthbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.monthbar button{border:1px solid var(--line);background:white;border-radius:50%;width:32px;height:32px}.month{font:18px Georgia,serif;text-transform:capitalize}.week,.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.week{font-size:10px;color:var(--muted);margin-bottom:7px}.day{border:0;background:transparent;border-radius:50%;aspect-ratio:1;color:var(--ink);font-size:12px}.day:disabled{color:#d8cdca;cursor:default}.day:not(:disabled){background:#f8efec}.day.selected{background:var(--rose);color:white}.slots{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}.slot{border:1px solid var(--line);border-radius:7px;background:white;padding:10px;color:var(--ink)}.slot.selected{background:var(--rose);color:white}.field{margin:10px 0}.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}.field input,.field select,.field textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:7px;background:white;color:var(--ink)}.field input[type=checkbox]{width:auto}.notice{padding:12px;border-radius:8px;background:var(--soft);font-size:12px;line-height:1.5;margin:12px 0}.notice.warn{background:#fff1df;color:#805d32}.notice.good{background:#eaf1eb;color:#48634e}.admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.admin-card{background:white;border:1px solid var(--line);border-radius:10px;padding:15px;margin:12px 0}.admin-card h3{font:normal 20px Georgia,serif;margin:0 0 8px}.service-edit{display:grid;grid-template-columns:1.5fr .8fr .8fr auto;gap:7px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.service-edit input{min-width:0;width:100%;padding:9px;border:1px solid var(--line);border-radius:6px}.weekday{display:grid;grid-template-columns:70px 1fr 1fr 1fr;gap:7px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px}.weekday input{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px}.weekday input[type=checkbox]{width:auto}.exception{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hidden{display:none!important}.foot{text-align:center;color:var(--muted);font-size:11px;padding:18px}.tag{display:inline-block;padding:5px 8px;border-radius:12px;background:var(--soft);color:var(--rose);font-size:10px}
+@media(max-width:600px){.wrap{padding:12px 10px 40px}.section{padding:17px 13px}.booking-grid,.admin-grid{grid-template-columns:1fr}.service-edit{grid-template-columns:1fr 1fr}.service-edit button{grid-column:2}.weekday{grid-template-columns:55px 1fr 1fr}.weekday .toggle{grid-column:1/-1}.services{gap:8px}.service{padding:12px}.tabs{top:0}}
+</style></head>
 <body>
-<header><div class="brand">ALICE</div><div class="subtitle">NAILS WITH LOVE</div></header>
-<main>
-  <section class="hero">
-    <div class="eyebrow">Пространство красоты и заботы</div>
-    <h1>Красота в каждой детали</h1>
-    <p class="intro">Добро пожаловать в ALICE. Здесь каждая деталь создана с любовью — от аккуратного маникюра до вашего комфортного отдыха.</p>
-    <p class="telegram-greeting" id="telegramGreeting">Добро пожаловать в ALICE!</p>
-    <a class="primary" href="#services">СМОТРЕТЬ УСЛУГИ</a>
-  </section>
-
-  <section class="section" id="services">
-    <div class="section-title"><h2>Наши услуги</h2><p>Забота о красоте ваших рук</p></div>
-    <div class="service-grid">
-      <article class="service"><img src="https://images.unsplash.com/photo-1604654894610-df63bc536371?w=700" alt="Маникюр"><div class="service-info"><h3>Маникюр</h3><div class="price">800 ₽</div><button onclick="chooseService('Маникюр')">Записаться</button></div></article>
-      <article class="service"><img src="https://images.unsplash.com/photo-1610992015732-2449b76344bc?w=700" alt="Маникюр с покрытием"><div class="service-info"><h3>Маникюр + покрытие</h3><div class="price">1 800 ₽</div><button onclick="chooseService('Маникюр + покрытие')">Записаться</button></div></article>
-      <article class="service"><img src="https://images.unsplash.com/photo-1632345031435-8727f6897d53?w=700" alt="Снятие покрытия"><div class="service-info"><h3>Снятие покрытия</h3><div class="price">300 ₽</div><button onclick="chooseService('Снятие покрытия')">Записаться</button></div></article>
-      <article class="service"><img src="https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=700" alt="Дизайн ногтей"><div class="service-info"><h3>Дизайн ногтей</h3><div class="price">от 200 ₽</div><button onclick="chooseService('Дизайн ногтей')">Записаться</button></div></article>
-    </div>
-  </section>
-
-  <section class="section booking" id="booking">
-    <div class="section-title"><h2>Онлайн-запись</h2><p>Выберите удобную дату и свободное время</p></div>
-    <div class="booking-closed" role="status">Онлайн-запись временно закрыта. Мы готовим обновление сервиса. Пока можно посмотреть услуги и цены.</div>
-    <div class="booking-layout">
-      <div class="calendar-panel">
-        <div class="calendar-head"><button class="month-nav" id="prevMonth" aria-label="Предыдущий месяц">‹</button><div class="month-label" id="monthLabel"></div><button class="month-nav" id="nextMonth" aria-label="Следующий месяц">›</button></div>
-        <div class="weekdays"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div>
-        <div class="days" id="calendarDays"></div>
-      </div>
-      <div class="time-panel">
-        <h3 class="time-title">Свободное время</h3>
-        <p class="selected-date" id="selectedDateLabel">Сначала выберите дату</p>
-        <div class="slots" id="timeSlots"></div>
-        <p class="hint">Время в календаре показано для демонстрации. Актуальное расписание мастера подключим на следующем этапе.</p>
-      </div>
-    </div>
-    <div class="booking-form">
-      <label for="serviceName">Услуга</label>
-      <input id="serviceName" value="Маникюр + покрытие" readonly>
-      <label for="clientName">Ваше имя</label>
-      <input id="clientName" type="text" placeholder="Как к вам обращаться">
-      <label for="clientPhone">Номер телефона</label>
-      <input id="clientPhone" type="tel" placeholder="+7 (___) ___-__-__">
-      <button class="confirm" id="confirmButton" disabled>Подтвердить выбор</button>
-      <div class="notice" id="demoNotice" role="status"></div>
-    </div>
-  </section>
-</main>
-<footer>ALICE — NAILS WITH LOVE</footer>
+<div style="padding:9px 14px;text-align:center;background:#f3e8e4;color:#795e5b;font-size:12px">ТЕСТОВАЯ ВЕРСИЯ · Данные сохраняются только на этом устройстве · Записи не отправляются</div>
+<header><div class="brand">ALICE</div><div class="sub">NAILS WITH LOVE</div></header>
+<nav class="tabs"><button class="tab active" data-tab="client">Как видит клиент</button><button class="tab" data-tab="master">Управление мастером</button></nav>
+<main class="wrap">
+<section id="clientView">
+<div class="hero"><div class="eyebrow">Пространство красоты и заботы</div><h1>Красота в каждой детали</h1><p class="intro">Добро пожаловать в ALICE. Здесь каждая деталь создана с любовью — от аккуратного маникюра до вашего комфортного отдыха.</p><p id="hello" class="muted">Добро пожаловать в ALICE!</p></div>
+<section class="section"><h2 class="sect-title">Услуги и цены</h2><p class="muted" style="text-align:center">Выберите услугу, чтобы посмотреть продолжительность и стоимость</p><div id="clientServices" class="services"></div></section>
+<section class="section"><h2 class="sect-title">Онлайн-запись</h2><div class="notice warn">Демонстрационный режим. Настоящая запись и отправка заявок пока выключены. Расписание ниже формируется из настроек мастера на этой странице.</div><div class="booking-grid"><div class="panel"><div class="monthbar"><button id="prev">‹</button><span id="month" class="month"></span><button id="next">›</button></div><div class="week"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div><div id="days" class="days"></div></div><div class="panel"><h3 style="font:normal 19px Georgia,serif;margin:0 0 7px">Свободное время</h3><p id="dateLabel" class="muted">Выберите доступную дату</p><div id="slots" class="slots"></div><div class="field"><label>Выбранная услуга</label><select id="bookService"></select></div><div class="field"><label>Ваше имя</label><input id="clientName" placeholder="Как к вам обращаться"></div><button id="demoBook" class="btn" disabled>Запись пока закрыта</button><p id="bookingMessage" class="muted"></p></div></div></section>
+</section>
+<section id="masterView" class="hidden">
+<div class="hero"><div class="eyebrow">Личный раздел мастера</div><h1>Управление студией</h1><p class="intro">Здесь можно менять услуги, цены, длительность, рабочие часы и отдельные даты. Изменения сохраняются только в этом браузере на этом устройстве.</p></div>
+<div class="notice warn"><b>Важно:</b> это закрытая демонстрация для согласования. Данные не отправляются в интернет и не синхронизируются с Telegram или другими устройствами. Не вводите сюда пароли и токены.</div>
+<div class="admin-card"><h3>Услуги и цены</h3><p class="muted">Начальные цены ниже — только черновые примеры из макета, не утверждённый прайс.</p><div id="editServices"></div><div class="admin-grid"><div class="field"><label>Название новой услуги</label><input id="newName" placeholder="Например, укрепление"></div><div class="field"><label>Цена, ₽</label><input id="newPrice" type="number" min="0" placeholder="1500"></div><div class="field"><label>Длительность, минут</label><input id="newDuration" type="number" min="10" step="5" placeholder="60"></div><div class="field" style="align-self:end"><button id="addService" class="btn">Добавить услугу</button></div></div></div>
+<div class="admin-card"><h3>Рабочее расписание</h3><p class="muted">Отметьте рабочие дни и укажите начало и конец работы. Пока все дни закрыты — чтобы не придумывать график за мастера.</p><div id="weekly"></div></div>
+<div class="admin-card"><h3>Особые даты и выходные</h3><p class="muted">Можно закрыть конкретную дату или задать индивидуальные часы, например отпуск, праздник или дополнительный рабочий день.</p><div class="exception"><div class="field"><label>Дата</label><input type="date" id="exceptionDate"></div><div class="field"><label>Режим</label><select id="exceptionMode"><option value="closed">Выходной</option><option value="open">Рабочий день</option></select></div><div class="field"><label>Начало</label><input type="time" id="exceptionStart" value="10:00"></div><div class="field"><label>Окончание</label><input type="time" id="exceptionEnd" value="18:00"></div><div class="field" style="grid-column:1/-1"><label>Комментарий</label><input id="exceptionNote" placeholder="Например, отпуск или дополнительный день"></div></div><button id="saveException" class="btn">Сохранить особую дату</button><div id="exceptionsList"></div></div>
+<div class="admin-card"><h3>Правила записи</h3><div class="notice">На этом этапе запись остаётся выключенной. После утверждения прайса и графика отдельно подключим сервер, защиту панели владельца, уведомления и реальное бронирование.</div><button id="reset" class="btn secondary">Вернуть исходный демонстрационный пример</button><span id="saveStatus" class="muted" style="margin-left:8px">Изменения сохраняются автоматически</span></div>
+</section>
+</main><footer class="foot">ALICE — NAILS WITH LOVE · Предварительный просмотр</footer>
 <script>
-  const tg = window.Telegram?.WebApp;
-  // Telegram initData сохраняем в памяти для будущей серверной проверки; данные user здесь только для приветствия.
-  const telegramInitData = tg?.initData || '';
-  const telegramUser = tg?.initDataUnsafe?.user || null;
-  {
-    const greeting = document.getElementById('telegramGreeting');
-    greeting.textContent = telegramUser?.first_name
-      ? `Здравствуйте, ${telegramUser.first_name}! Рады видеть вас в ALICE.`
-      : 'Добро пожаловать в ALICE — приложение открыто в Telegram.';
-  }
-  if (tg) {
-    tg.ready();
-    tg.expand();
-    try { tg.setHeaderColor('#fffaf7'); tg.setBackgroundColor('#f8f3f0'); } catch (_) {}
-  }
-  // Запись закрыта до отдельного разрешения владельца проекта.
-  const BOOKING_ENABLED = false;
-  const monthNames=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
-  const times=['10:00','11:30','13:00','14:30','16:00','17:30'];
-  const today=new Date(); today.setHours(0,0,0,0);
-  let shownMonth=new Date(today.getFullYear(),today.getMonth(),1);
-  let selectedDate=null,selectedTime=null;
-  const calendarDays=document.getElementById('calendarDays');
-  const monthLabel=document.getElementById('monthLabel');
-  const selectedDateLabel=document.getElementById('selectedDateLabel');
-  const timeSlots=document.getElementById('timeSlots');
-  const confirmButton=document.getElementById('confirmButton');
-  function sameDay(a,b){return a&&b&&a.toDateString()===b.toDateString()}
-  function renderCalendar(){
-    monthLabel.textContent=monthNames[shownMonth.getMonth()]+' '+shownMonth.getFullYear();
-    calendarDays.innerHTML='';
-    const first=new Date(shownMonth.getFullYear(),shownMonth.getMonth(),1);
-    const offset=(first.getDay()+6)%7;
-    const count=new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,0).getDate();
-    for(let i=0;i<offset;i++){const blank=document.createElement('span');calendarDays.appendChild(blank)}
-    for(let day=1;day<=count;day++){
-      const date=new Date(shownMonth.getFullYear(),shownMonth.getMonth(),day);
-      const button=document.createElement('button');button.className='day';button.textContent=day;
-      button.disabled=!BOOKING_ENABLED || date<today;
-      if(sameDay(date,today))button.classList.add('today');
-      if(sameDay(date,selectedDate))button.classList.add('selected');
-      button.setAttribute('aria-label',date.toLocaleDateString('ru-RU',{day:'numeric',month:'long'}));
-      button.addEventListener('click',()=>selectDate(date));
-      calendarDays.appendChild(button);
-    }
-  }
-  function selectDate(date){
-    if(!BOOKING_ENABLED)return;
-    selectedDate=date;selectedTime=null;
-    tg?.HapticFeedback?.selectionChanged?.();
-    selectedDateLabel.textContent=date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
-    timeSlots.innerHTML='';
-    times.forEach(time=>{
-      const button=document.createElement('button');button.className='slot';button.textContent=time;
-      button.disabled=!BOOKING_ENABLED;
-      button.addEventListener('click',()=>{
-        selectedTime=time;
-        tg?.HapticFeedback?.selectionChanged?.();
-        document.querySelectorAll('.slot').forEach(slot=>slot.classList.remove('selected'));
-        button.classList.add('selected');updateConfirm();
-      });
-      timeSlots.appendChild(button);
-    });
-    renderCalendar();updateConfirm();
-  }
-  function updateConfirm(){confirmButton.disabled=!BOOKING_ENABLED || !(selectedDate&&selectedTime)}
-  function chooseService(name){
-    if(!BOOKING_ENABLED)return;
-    document.getElementById('serviceName').value=name;
-    document.getElementById('booking').scrollIntoView({behavior:'smooth'});
-  }
-  document.getElementById('prevMonth').addEventListener('click',()=>{
-    const minMonth=new Date(today.getFullYear(),today.getMonth(),1);
-    const candidate=new Date(shownMonth.getFullYear(),shownMonth.getMonth()-1,1);
-    if(candidate>=minMonth){shownMonth=candidate;renderCalendar()}
-  });
-  document.getElementById('nextMonth').addEventListener('click',()=>{
-    shownMonth=new Date(shownMonth.getFullYear(),shownMonth.getMonth()+1,1);renderCalendar();
-  });
-  confirmButton.addEventListener('click',()=>{
-    if(!BOOKING_ENABLED)return;
-    const name=document.getElementById('clientName').value.trim();
-    const phone=document.getElementById('clientPhone').value.trim();
-    if(!name||!phone){const notice=document.getElementById('demoNotice');notice.style.display='block';notice.textContent='Для демонстрации заполните имя и номер телефона.';return}
-    const date=selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
-    const notice=document.getElementById('demoNotice');notice.style.display='block';
-    notice.textContent='Демо-выбор готов: '+document.getElementById('serviceName').value+', '+date+' в '+selectedTime+'. Реальная заявка пока не отправляется — подключим Telegram и расписание мастера отдельно.';
-  });
-  if(!BOOKING_ENABLED){
-    document.getElementById('clientName').disabled=true;
-    document.getElementById('clientPhone').disabled=true;
-    document.querySelectorAll('.service button').forEach(button=>{
-      button.disabled=true;
-      button.textContent='Скоро';
-    });
-  }
-  renderCalendar();
-</script>
-</body>
-</html>
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+const KEY='alice_nails_preview_v1';
+const seed={services:[{id:1,name:'Маникюр',price:800,duration:60,active:true},{id:2,name:'Маникюр + покрытие',price:1800,duration:120,active:true},{id:3,name:'Снятие покрытия',price:300,duration:30,active:true},{id:4,name:'Дизайн ногтей',price:200,duration:20,active:true}],weekly:Array.from({length:7},(_,i)=>({day:i,working:false,start:'10:00',end:'18:00'})),exceptions:[]};
+let state=load(),monthCursor=new Date(new Date().getFullYear(),new Date().getMonth(),1),chosenDate='',chosenTime='',chosenService=2;
+const names=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
+function clone(x){return JSON.parse(JSON.stringify(x))}
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.services)&&Array.isArray(x.weekly)&&Array.isArray(x.exceptions))return x}catch(e){}return clone(seed)}
+function save(){localStorage.setItem(KEY,JSON.stringify(state));$('saveStatus').textContent='Сохранено на этом устройстве';renderAll()}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function money(n){return new Intl.NumberFormat('ru-RU').format(n)+' ₽'}
+function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function renderClient(){const active=state.services.filter(s=>s.active);$('clientServices').innerHTML=active.length?active.map(s=>'<article class="service"><h3>'+esc(s.name)+'</h3><div class="price">'+money(s.price)+'</div><p class="muted">'+s.duration+' минут</p><button class="btn secondary" data-pick="'+s.id+'">Выбрать услугу</button></article>').join(''):'<p class="muted">Услуги пока не добавлены.</p>';$('bookService').innerHTML=active.map(s=>'<option value="'+s.id+'">'+esc(s.name)+' — '+money(s.price)+'</option>').join('');if(active.some(s=>s.id===chosenService))$('bookService').value=chosenService;else chosenService=active[0]?.id||0;document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{chosenService=Number(b.dataset.pick);$('bookService').value=chosenService;document.querySelector('#bookingMessage').textContent='Услуга выбрана.'});}
+function daySchedule(date){const key=dateKey(date),ex=state.exceptions.find(x=>x.date===key);if(ex)return ex;const day=(date.getDay()+6)%7;return state.weekly[day]}
+function renderCalendar(){const m=monthCursor.getMonth(),y=monthCursor.getFullYear();$('month').textContent=new Date(y,m,1).toLocaleDateString('ru-RU',{month:'long',year:'numeric'});$('days').innerHTML='';const offset=(new Date(y,m,1).getDay()+6)%7,count=new Date(y,m+1,0).getDate(),today=new Date();today.setHours(0,0,0,0);for(let i=0;i<offset;i++)$('days').append(document.createElement('span'));for(let d=1;d<=count;d++){const date=new Date(y,m,d),s=daySchedule(date),b=document.createElement('button');b.className='day'+(chosenDate===dateKey(date)?' selected':'');b.textContent=d;b.disabled=date<today||!s.working;b.title=s.working?'Доступный рабочий день':'Выходной';b.onclick=()=>{chosenDate=dateKey(date);chosenTime='';renderCalendar();renderSlots()};$('days').append(b)}}
+function renderSlots(){const label=$('dateLabel');$('slots').innerHTML='';$('demoBook').disabled=true;if(!chosenDate){label.textContent='Выберите доступную дату';return}const date=new Date(chosenDate+'T12:00:00'),s=daySchedule(date);label.textContent=date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});if(!s.working){label.textContent+=' — выходной';return}const service=state.services.find(x=>x.id===Number($('bookService').value));const duration=service?.duration||60;const [sh,sm]=s.start.split(':').map(Number),[eh,em]=s.end.split(':').map(Number);let start=sh*60+sm,end=eh*60+em;for(let t=start;t+duration<=end;t+=30){const time=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'),b=document.createElement('button');b.className='slot'+(chosenTime===time?' selected':'');b.textContent=time;b.onclick=()=>{chosenTime=time;renderSlots()};$('slots').append(b)}$('demoBook').disabled=true}
+function renderAdmin(){ $('editServices').innerHTML=state.services.map(s=>'<div class="service-edit"><input aria-label="Название" data-id="'+s.id+'" data-field="name" value="'+esc(s.name)+'"><input aria-label="Цена" type="number" min="0" data-id="'+s.id+'" data-field="price" value="'+s.price+'"><input aria-label="Минуты" type="number" min="10" data-id="'+s.id+'" data-field="duration" value="'+s.duration+'"><button class="btn '+(s.active?'secondary':'')+'" data-toggle="'+s.id+'">'+(s.active?'Скрыть':'Показать')+'</button><button class="btn danger" data-delete="'+s.id+'">Удалить</button></div>').join('')||'<p class="muted">Добавьте первую услугу.</p>';document.querySelectorAll('[data-field]').forEach(i=>i.onchange=()=>{const s=state.services.find(x=>x.id===Number(i.dataset.id));if(!s)return;let v=i.value;if(i.dataset.field==='price'||i.dataset.field==='duration')v=Number(v);if(i.dataset.field==='name'&&!v.trim()){alert('Введите название услуги');i.value=s.name;return}if(i.dataset.field!=='name'&&(!Number.isFinite(v)||v<0||(i.dataset.field==='duration'&&v<10))){alert('Проверьте значение');i.value=s[i.dataset.field];return}s[i.dataset.field]=v;save()});document.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{const s=state.services.find(x=>x.id===Number(b.dataset.toggle));s.active=!s.active;save()});document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{if(confirm('Удалить эту услугу?')){state.services=state.services.filter(x=>x.id!==Number(b.dataset.delete));save()}});$('weekly').innerHTML=state.weekly.map((s,i)=>'<div class="weekday"><span>'+names[i].slice(0,2)+'</span><label class="toggle"><input type="checkbox" data-week="'+i+'" '+(s.working?'checked':'')+'> Рабочий</label><input type="time" data-start="'+i+'" value="'+s.start+'" '+(!s.working?'disabled':'')+'><input type="time" data-end="'+i+'" value="'+s.end+'" '+(!s.working?'disabled':'')+'></div>').join('');state.weekly.forEach((s,i)=>{const check=document.querySelector('[data-week="'+i+'"]'),a=document.querySelector('[data-start="'+i+'"]'),b=document.querySelector('[data-end="'+i+'"]');check.onchange=()=>{s.working=check.checked;a.disabled=b.disabled=!s.working;save()};[a,b].forEach(input=>input.onchange=()=>{if(a.value>=b.value){alert('Время окончания должно быть позже начала');input.value=input===a?s.start:s.end;return}s.start=a.value;s.end=b.value;save()})});$('exceptionsList').innerHTML=state.exceptions.length?'<h4>Сохранённые даты</h4>'+state.exceptions.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(x=>'<div class="notice">'+x.date+' · '+(x.working?'Рабочий день '+x.start+'–'+x.end:'Выходной')+(x.note?' · '+esc(x.note):'')+' <button class="btn danger" data-exdel="'+x.date+'">Удалить</button></div>').join(''):'<p class="muted">Особые даты ещё не заданы.</p>';document.querySelectorAll('[data-exdel]').forEach(b=>b.onclick=()=>{state.exceptions=state.exceptions.filter(x=>x.date!==b.dataset.exdel);save()})}
+function renderAll(){renderClient();renderAdmin();renderCalendar();renderSlots()}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));$('clientView').classList.toggle('hidden',b.dataset.tab!=='client');$('masterView').classList.toggle('hidden',b.dataset.tab!=='master')});
+$('prev').onclick=()=>{const now=new Date();const min=new Date(now.getFullYear(),now.getMonth(),1);const next=new Date(monthCursor.getFullYear(),monthCursor.getMonth()-1,1);if(next>=min){monthCursor=next;renderCalendar()}};
+$('next').onclick=()=>{monthCursor=new Date(monthCursor.getFullYear(),monthCursor.getMonth()+1,1);renderCalendar()};
+$('bookService').onchange=()=>{chosenService=Number($('bookService').value);chosenTime='';renderSlots()};
+$('demoBook').onclick=()=>{};
+$('addService').onclick=()=>{const name=$('newName').value.trim(),price=Number($('newPrice').value),duration=Number($('newDuration').value);if(name.length<2||!Number.isInteger(price)||price<0||!Number.isInteger(duration)||duration<10){alert('Заполните название, цену и длительность (не менее 10 минут).');return}state.services.push({id:Math.max(0,...state.services.map(s=>s.id))+1,name,price,duration,active:true});$('newName').value=$('newPrice').value=$('newDuration').value='';save()};
+$('saveException').onclick=()=>{const date=$('exceptionDate').value,working=$('exceptionMode').value==='open',start=$('exceptionStart').value,end=$('exceptionEnd').value;if(!date){alert('Выберите дату');return}if(working&&start>=end){alert('Проверьте часы работы');return}const x={date,working,start:working?start:null,end:working?end:null,note:$('exceptionNote').value.trim()};const i=state.exceptions.findIndex(e=>e.date===date);if(i>=0)state.exceptions[i]=x;else state.exceptions.push(x);save();$('exceptionNote').value=''};
+$('reset').onclick=()=>{if(confirm('Сбросить все локальные изменения и вернуть исходный пример?')){state=clone(seed);chosenDate='';chosenTime='';localStorage.removeItem(KEY);renderAll()}};
+$('exceptionStart').disabled=$('exceptionEnd').disabled=true;$('exceptionMode').onchange=()=>{$('exceptionStart').disabled=$('exceptionEnd').disabled=$('exceptionMode').value!=='open'};
+$('hello').textContent='Добро пожаловать в ALICE';renderAll();
+</script></body></html>
