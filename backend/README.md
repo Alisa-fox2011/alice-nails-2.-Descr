@@ -3,18 +3,18 @@
 This folder contains the first backend implementation for the Telegram Mini App.
 
 ## Current scope
-- PostgreSQL schema for services and bookings.
+- PostgreSQL schema for services, bookings, and the owner's approved-client allowlist.
 - API health check and service list.
 - Booking creation with server-side service duration.
 - PostgreSQL exclusion constraint to prevent overlapping active bookings, even when two clients submit at nearly the same time.
 - Telegram Mini App `initData` signature and age validation.
-- Customer booking is blocked by default: the API returns HTTP 423 unless `BOOKING_ENABLED=true` is explicitly set.
+- Customer booking is blocked by default and, even after it is enabled, only Telegram users on the owner's active allowlist can book: the API returns HTTP 423 unless `BOOKING_ENABLED=true` is explicitly set.
 - Automated regression test verifies that an unset booking switch keeps customer booking closed.
 - No bot token, database password, or other secret is stored in this repository.
 
 ## Owner panel foundation
 - `../admin.html` is a prepared, non-operational owner-panel interface; it does not expose customer controls or write data until a private API is connected.
-- `/api/admin/overview`, service management, weekly schedule, and date exceptions are protected by Telegram `initData` verification and `ADMIN_TELEGRAM_USER_ID`.
+- `/api/admin/overview`, service management, weekly schedule, date exceptions, and the approved-client list are protected by Telegram `initData` verification and `ADMIN_TELEGRAM_USER_ID`.\n- The owner can add a customer by numeric Telegram user ID, then allow or revoke booking access. Booking requests are rejected unless the Telegram user ID is on the active allowlist.
 - Set `ADMIN_TELEGRAM_USER_ID` to the owner's numeric Telegram user ID in the server's private environment. Never put it in frontend code or GitHub Pages.
 - All weekdays are seeded as closed; the owner must configure working hours after the database is deployed.
 
