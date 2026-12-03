@@ -96,16 +96,18 @@ admin.use(adminAuth);
 
 admin.get('/overview', async (_req, res, next) => {
   try {
-    const [services, weekly, exceptions] = await Promise.all([
+    const [services, weekly, exceptions, clients] = await Promise.all([
       pool.query('SELECT id, name, price_rub, duration_minutes, is_active FROM services ORDER BY id'),
       pool.query('SELECT weekday, is_working, start_time, end_time FROM weekly_schedule ORDER BY weekday'),
-      pool.query('SELECT exception_date, is_working, start_time, end_time, note FROM schedule_exceptions WHERE exception_date >= CURRENT_DATE ORDER BY exception_date LIMIT 90')
+      pool.query('SELECT exception_date, is_working, start_time, end_time, note FROM schedule_exceptions WHERE exception_date >= CURRENT_DATE ORDER BY exception_date LIMIT 90'),
+      pool.query('SELECT telegram_user_id, client_name, is_allowed, created_at FROM allowed_clients ORDER BY client_name, telegram_user_id')
     ]);
     res.json({
       bookingEnabled: process.env.BOOKING_ENABLED === 'true',
       services: services.rows,
       weeklySchedule: weekly.rows,
-      exceptions: exceptions.rows
+      exceptions: exceptions.rows,
+      clients: clients.rows
     });
   } catch (error) { next(error); }
 });
@@ -212,6 +214,42 @@ admin.patch('/services/:id', async (req, res, next) => {
   }
 });
 
+admin.post('/clients', async (req, res, next) => {
+  const { telegramUserId, clientName = '' } = req.body || {};
+  const id = String(telegramUserId ?? '');
+  if (!/^\d{1,20}$/.test(id) || !Number.isSafeInteger(Number(id)) ||
+      typeof clientName !== 'string' || clientName.trim().length > 80) {
+    return res.status(400).json({ error: 'Укажите корректный Telegram ID и имя не длиннее 80 символов.' });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO allowed_clients (telegram_user_id, client_name, is_allowed)
+       VALUES ($1, $2, TRUE)
+       ON CONFLICT (telegram_user_id) DO UPDATE SET
+         client_name = EXCLUDED.client_name, is_allowed = TRUE
+       RETURNING telegram_user_id, client_name, is_allowed, created_at`,
+      [id, clientName.trim()]
+    );
+    res.status(201).json({ client: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
+admin.patch('/clients/:telegramUserId', async (req, res, next) => {
+  const id = req.params.telegramUserId;
+  const { isAllowed } = req.body || {};
+  if (!/^\d{1,20}$/.test(id) || !Number.isSafeInteger(Number(id)) || typeof isAllowed !== 'boolean') {
+    return res.status(400).json({ error: 'Проверьте Telegram ID и статус доступа.' });
+  }
+  try {
+    const result = await pool.query(
+      'UPDATE allowed_clients SET is_allowed = $2 WHERE telegram_user_id = $1 RETURNING telegram_user_id, client_name, is_allowed, created_at',
+      [id, isAllowed]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'Клиент не найден.' });
+    res.json({ client: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
 app.use('/api/admin', admin);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'alice-nails-api' }));
@@ -242,6 +280,15 @@ app.post('/api/bookings', (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const access = await client.query(
+      'SELECT is_allowed FROM allowed_clients WHERE telegram_user_id = $1',
+      [String(req.telegramUser.id)]
+    );
+    if (!access.rowCount || !access.rows[0].is_allowed) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Запись доступна только клиентам, которых добавил мастер.' });
+    }
+
     const service = await client.query(
       'SELECT id, duration_minutes FROM services WHERE id = $1 AND is_active = TRUE FOR SHARE',
       [Number(serviceId)]
