@@ -124,7 +124,8 @@ async function loadPanel() {
   $('connect').disabled = true;
   enableControls(true);
   renderServices(data.services || []);
-  renderWeekly(data.weeklySchedule || []);\n  renderClients(data.clients || []);
+  renderWeekly(data.weeklySchedule || []);
+  renderClients(data.clients || []);
   showMessage('Данные студии загружены. Приём клиентских заявок по-прежнему закрыт.');
 }
 function renderServices(services) {
