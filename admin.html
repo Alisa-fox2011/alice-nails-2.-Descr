@@ -62,6 +62,13 @@ button.secondary{background:#eee3df;color:var(--ink)}button:disabled{opacity:.5;
 <button id="saveException" disabled style="margin-top:12px">Сохранить особую дату</button>
 </div>
 <div class="card">
+<h2>Мои клиенты</h2>
+<p class="small">Добавляйте людей по их числовому Telegram ID. Только активные клиенты из этого списка смогут отправить заявку на запись.</p>
+<div class="row"><div><label for="clientTelegramId">Telegram ID клиента</label><input id="clientTelegramId" inputmode="numeric" placeholder="Например, 123456789"></div><div><label for="clientDisplayName">Имя клиента (необязательно)</label><input id="clientDisplayName" maxlength="80" placeholder="Имя"></div></div>
+<button id="addClient" disabled style="margin-top:12px">Добавить клиента</button>
+<div id="clients"><p class="small">Список загрузится после подключения сервера.</p></div>
+</div>
+<div class="card">
 <h2>Запись клиентов</h2>
 <div class="status">ЗАКРЫТА. Это ограничение нельзя изменить из панели мастера. Для открытия потребуется отдельное решение владельца и настройка сервера.</div>
 <p class="small">Изменение услуг и расписания не включает приём заявок.</p>
@@ -106,7 +113,7 @@ async function api(path, options={}) {
   return data;
 }
 function enableControls(enabled) {
-  ['addService','specialDate','specialMode','specialStart','specialEnd','specialNote','saveException'].forEach(id => $(id).disabled = !enabled);
+  ['addService','addClient','specialDate','specialMode','specialStart','specialEnd','specialNote','saveException'].forEach(id => $(id).disabled = !enabled);
   document.querySelectorAll('[data-admin-control]').forEach(el => el.disabled = !enabled);
 }
 async function loadPanel() {
@@ -117,7 +124,7 @@ async function loadPanel() {
   $('connect').disabled = true;
   enableControls(true);
   renderServices(data.services || []);
-  renderWeekly(data.weeklySchedule || []);
+  renderWeekly(data.weeklySchedule || []);\n  renderClients(data.clients || []);
   showMessage('Данные студии загружены. Приём клиентских заявок по-прежнему закрыт.');
 }
 function renderServices(services) {
@@ -143,6 +150,20 @@ function renderServices(services) {
     actions.append(edit,toggle);item.append(title,info,actions);$('services').append(item);
   });
 }
+function renderClients(clients) {
+  $('clients').replaceChildren();
+  if (!clients.length) {
+    const p=document.createElement('p');p.className='small';p.textContent='Пока никого нет. Список пуст — запись закрыта для всех.';$('clients').append(p);return;
+  }
+  clients.forEach(client=>{
+    const item=document.createElement('div');item.className='service';
+    const title=document.createElement('strong');title.textContent=client.client_name || 'Клиент без имени';
+    const info=document.createElement('div');info.className='small';info.textContent='Telegram ID: '+client.telegram_user_id+' · '+(client.is_allowed?'Доступ разрешён':'Доступ запрещён');
+    const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=client.is_allowed?'Запретить запись':'Разрешить запись';
+    toggle.onclick=async()=>{try{await api('/api/admin/clients/'+client.telegram_user_id,{method:'PATCH',body:JSON.stringify({isAllowed:!client.is_allowed})});await loadPanel();showMessage('Доступ клиента обновлён.');}catch(e){showMessage(e.message,true);}};
+    item.append(title,info,toggle);$('clients').append(item);
+  });
+}
 function renderWeekly(schedule) {
   const byDay=new Map(schedule.map(row=>[Number(row.weekday),row]));
   $('weekly').replaceChildren();
@@ -165,6 +186,14 @@ function renderWeekly(schedule) {
   document.querySelectorAll('[data-admin-control]').forEach(el=>{if(el.type==='time'){const row=el.closest('.day');const enabled=row ? row.querySelector('input[type="checkbox"]').checked : connected;el.disabled=!connected||!enabled;}else{el.disabled=!connected;}});
 }
 $('connect').addEventListener('click',async()=>{try{await loadPanel();}catch(e){$('connection').textContent=e.message;showMessage(e.message,true);}});
+$('addClient').addEventListener('click',async()=>{
+  const telegramUserId=$('clientTelegramId').value.trim(),clientName=$('clientDisplayName').value.trim();
+  try{
+    await api('/api/admin/clients',{method:'POST',body:JSON.stringify({telegramUserId,clientName})});
+    $('clientTelegramId').value='';$('clientDisplayName').value='';
+    await loadPanel();showMessage('Клиент добавлен. Теперь ему разрешена запись.');
+  }catch(e){showMessage(e.message,true);}
+});
 $('addService').addEventListener('click',async()=>{
   const name=$('newName').value.trim(),price=Number($('newPrice').value),duration=Number($('newDuration').value);
   try{await api('/api/admin/services',{method:'POST',body:JSON.stringify({name,priceRub:price,durationMinutes:duration})});$('newName').value='';$('newPrice').value='';$('newDuration').value='';await loadPanel();showMessage('Услуга добавлена.');}
