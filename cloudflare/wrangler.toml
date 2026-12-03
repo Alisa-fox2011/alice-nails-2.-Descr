@@ -1,0 +1,13 @@
+name = "alice-nails-api"
+main = "worker.js"
+compatibility_date = "2026-12-03"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "alice-nails-db"
+database_id = "PASTE_D1_DATABASE_ID_HERE"
+
+[vars]
+ALLOWED_ORIGIN = "https://alisa-fox2011.github.io"
+BOOKING_ENABLED = "false"
+TELEGRAM_INIT_DATA_MAX_AGE = "86400"
