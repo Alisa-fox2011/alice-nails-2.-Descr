@@ -70,3 +70,12 @@ CREATE TABLE IF NOT EXISTS schedule_exceptions (
   ),
   CHECK (length(note) <= 160)
 );
+
+
+-- Only customers explicitly approved by the studio owner may book.
+CREATE TABLE IF NOT EXISTS allowed_clients (
+  telegram_user_id BIGINT PRIMARY KEY CHECK (telegram_user_id > 0),
+  client_name TEXT NOT NULL DEFAULT '' CHECK (length(client_name) <= 80),
+  is_allowed BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
