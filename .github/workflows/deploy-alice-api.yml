@@ -18,32 +18,6 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Insert D1 database ID
-        working-directory: cloudflare
-        env:
-          D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
-        run: |
-          python - <<'PY'
-          import os
-          from pathlib import Path
-
-          path = Path("wrangler.toml")
-          content = path.read_text(encoding="utf-8")
-          database_id = os.environ.get("D1_DATABASE_ID", "").strip()
-
-          if not database_id:
-              raise SystemExit("Missing GitHub secret CLOUDFLARE_D1_DATABASE_ID")
-          if "PASTE_D1_DATABASE_ID_HERE" not in content:
-              raise SystemExit("Expected D1 placeholder was not found; stopping safely")
-          if content.count("PASTE_D1_DATABASE_ID_HERE") != 1:
-              raise SystemExit("Unexpected number of D1 placeholders; stopping safely")
-
-          path.write_text(
-              content.replace("PASTE_D1_DATABASE_ID_HERE", database_id),
-              encoding="utf-8"
-          )
-          PY
-
       - name: Deploy Worker
         working-directory: cloudflare
         env:
