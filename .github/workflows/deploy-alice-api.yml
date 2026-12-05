@@ -2,12 +2,6 @@ name: Deploy ALICE API
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - work/cloudflare-free-backend
-    paths:
-      - "cloudflare/**"
-      - ".github/workflows/deploy-alice-api.yml"
 
 permissions:
   contents: read
