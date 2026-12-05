@@ -5,7 +5,7 @@ compatibility_date = "2026-12-03"
 [[d1_databases]]
 binding = "DB"
 database_name = "alice-nails-db"
-database_id = "PASTE_D1_DATABASE_ID_HERE"
+database_id = "adce0514-b438-4393-9bdf-87aa26d20f1b"
 
 [vars]
 ALLOWED_ORIGIN = "https://alisa-fox2011.github.io"
