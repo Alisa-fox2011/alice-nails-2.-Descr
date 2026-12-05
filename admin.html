@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8f3f0">
+<title>ALICE — Панель мастера</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f8f3f0;--paper:#fffaf7;--ink:#493b3b;--muted:#927b7b;--rose:#9c7772;--line:#eadbd7;--soft:#f4e9e6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px Arial,sans-serif}
+header{text-align:center;padding:25px 15px;background:var(--paper);border-bottom:1px solid var(--line)}
+.brand{font:30px Georgia,serif;letter-spacing:6px}.sub{font-size:10px;letter-spacing:3px;color:var(--muted);margin-top:6px}
+main{max-width:760px;margin:auto;padding:20px 14px 50px}
+h1,h2{font-family:Georgia,serif;font-weight:normal}h1{text-align:center;font-size:29px}h2{font-size:22px;margin:0 0 15px}
+.card{background:var(--paper);padding:19px;border:1px solid var(--line);border-radius:12px;margin:15px 0}
+.status{padding:13px;border-radius:8px;background:var(--soft);line-height:1.55;margin-bottom:12px}
+.small{font-size:12px;color:var(--muted);line-height:1.55}
+label{display:block;font-size:12px;margin:12px 0 6px}
+input,select,button{font:inherit}input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:7px;background:white;color:var(--ink)}
+button{border:0;border-radius:7px;background:var(--rose);color:white;padding:12px 15px;cursor:pointer}
+button.secondary{background:#eee3df;color:var(--ink)}button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.service{border-top:1px solid var(--line);padding:13px 0}
+.service strong{display:block;margin-bottom:5px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.day{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr auto;gap:8px;align-items:end;border-top:1px solid var(--line);padding:12px 0}
+.day input[type=checkbox]{width:18px;height:18px}.day label{margin:0}
+#message{white-space:pre-wrap;margin-top:12px;line-height:1.5}.muted{opacity:.55}
+@media(max-width:560px){.row{grid-template-columns:1fr 1fr}.day{grid-template-columns:1fr 1fr}.day .dayname{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header><div class="brand">ALICE</div><div class="sub">ПАНЕЛЬ МАСТЕРА</div></header>
+<main>
+<h1>Управление студией</h1>
+<div class="card">
+<div class="status" id="connection">Панель подготовлена. Сервер ещё не подключён.</div>
+<p class="small" id="telegramStatus">Для безопасного входа откройте эту страницу из Telegram.</p>
+<button id="connect" disabled>Подключить панель</button>
+</div>
+<div class="card">
+<h2>Услуги и цены</h2>
+<p class="small">Добавляйте услуги, меняйте стоимость и длительность или временно скрывайте услугу.</p>
+<div id="services"><p class="small">Подключите сервер, чтобы загрузить услуги.</p></div>
+<div class="row">
+<div><label for="newName">Название услуги</label><input id="newName" maxlength="100" placeholder="Например, маникюр"></div>
+<div><label for="newPrice">Цена, ₽</label><input id="newPrice" type="number" min="0" step="1" placeholder="1800"></div>
+</div>
+<label for="newDuration">Длительность, минут</label><input id="newDuration" type="number" min="10" max="600" step="5" placeholder="90">
+<button id="addService" disabled style="margin-top:12px">Добавить услугу</button>
+</div>
+<div class="card">
+<h2>Рабочее расписание</h2>
+<p class="small">У каждого дня можно задать часы или оставить выходной. Изначально все дни закрыты.</p>
+<div id="weekly"><p class="small">Расписание загрузится после подключения сервера.</p></div>
+</div>
+<div class="card">
+<h2>Особые даты</h2>
+<p class="small">Укажите дополнительный выходной или отдельные рабочие часы на конкретную дату.</p>
+<div class="row"><div><label for="specialDate">Дата</label><input id="specialDate" type="date" disabled></div><div><label for="specialMode">Режим</label><select id="specialMode" disabled><option value="closed">Выходной</option><option value="open">Рабочие часы</option></select></div></div>
+<div class="row"><div><label for="specialStart">Начало</label><input id="specialStart" type="time" value="10:00" disabled></div><div><label for="specialEnd">Окончание</label><input id="specialEnd" type="time" value="18:00" disabled></div></div>
+<label for="specialNote">Примечание</label><input id="specialNote" maxlength="160" placeholder="Например: отпуск" disabled>
+<button id="saveException" disabled style="margin-top:12px">Сохранить особую дату</button>
+</div>
+<div class="card">
+<h2>Мои клиенты</h2>
+<p class="small">Добавляйте людей по их числовому Telegram ID. Только активные клиенты из этого списка смогут отправить заявку на запись.</p>
+<div class="row"><div><label for="clientTelegramId">Telegram ID клиента</label><input id="clientTelegramId" inputmode="numeric" placeholder="Например, 123456789"></div><div><label for="clientDisplayName">Имя клиента (необязательно)</label><input id="clientDisplayName" maxlength="80" placeholder="Имя"></div></div>
+<button id="addClient" disabled style="margin-top:12px">Добавить клиента</button>
+<div id="clients"><p class="small">Список загрузится после подключения сервера.</p></div>
+</div>
+<div class="card">
+<h2>Запись клиентов</h2>
+<div class="status">ЗАКРЫТА. Это ограничение нельзя изменить из панели мастера. Для открытия потребуется отдельное решение владельца и настройка сервера.</div>
+<p class="small">Изменение услуг и расписания не включает приём заявок.</p>
+</div>
+<div id="message" role="status" class="small"></div>
+</main>
+<script>
+'use strict';
+// После развёртывания API сюда добавляется его HTTPS-адрес. Пока пусто — панель не делает запросов.
+const API_BASE_URL = '';
+const tg = window.Telegram?.WebApp;
+const initData = tg?.initData || '';
+const days = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+const $ = id => document.getElementById(id);
+let connected = false;
+
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor('#fffaf7'); tg.setBackgroundColor('#f8f3f0'); } catch (_) {}
+}
+if (initData) $('telegramStatus').textContent = 'Telegram обнаружен. Проверка владельца выполняется сервером.';
+else $('telegramStatus').textContent = 'Telegram initData не обнаружен. Откройте панель через Telegram-бота.';
+$('connect').disabled = !API_BASE_URL || !initData;
+if (!API_BASE_URL) $('connection').textContent = 'Сервер пока не подключён. Изменения безопасно отключены.';
+else if (!initData) $('connection').textContent = 'Откройте эту панель внутри Telegram для проверки доступа.';
+
+function showMessage(message, error=false) {
+  $('message').textContent = message;
+  $('message').style.color = error ? '#9a4545' : '';
+}
+async function api(path, options={}) {
+  const response = await fetch(API_BASE_URL + path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Telegram-Init-Data': initData,
+      ...(options.headers || {})
+    }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Не удалось выполнить запрос.');
+  return data;
+}
+function enableControls(enabled) {
+  ['addService','addClient','specialDate','specialMode','specialStart','specialEnd','specialNote','saveException'].forEach(id => $(id).disabled = !enabled);
+  document.querySelectorAll('[data-admin-control]').forEach(el => el.disabled = !enabled);
+}
+async function loadPanel() {
+  const data = await api('/api/admin/overview');
+  connected = true;
+  $('connection').textContent = 'Панель подключена. Доступ подтверждён сервером.';
+  $('connection').style.background = '#e8f0e8';
+  $('connect').disabled = true;
+  enableControls(true);
+  renderServices(data.services || []);
+  renderWeekly(data.weeklySchedule || []);
+  renderClients(data.clients || []);
+  showMessage('Данные студии загружены. Приём клиентских заявок по-прежнему закрыт.');
+}
+function renderServices(services) {
+  $('services').replaceChildren();
+  if (!services.length) {
+    const p=document.createElement('p');p.className='small';p.textContent='Услуг пока нет. Добавьте первую услугу ниже.';$('services').append(p);return;
+  }
+  services.forEach(service => {
+    const item=document.createElement('div');item.className='service';
+    const title=document.createElement('strong');title.textContent=service.name;
+    const info=document.createElement('div');info.className='small';info.textContent=service.price_rub+' ₽ · '+service.duration_minutes+' мин · '+(service.is_active?'Показывается клиентам':'Скрыта');
+    const actions=document.createElement('div');actions.className='actions';
+    const edit=document.createElement('button');edit.className='secondary';edit.textContent='Изменить';
+    edit.onclick=async()=>{
+      const name=prompt('Название услуги:',service.name);if(name===null)return;
+      const price=prompt('Цена в рублях:',String(service.price_rub));if(price===null)return;
+      const duration=prompt('Длительность в минутах:',String(service.duration_minutes));if(duration===null)return;
+      try{await api('/api/admin/services/'+service.id,{method:'PATCH',body:JSON.stringify({name,priceRub:Number(price),durationMinutes:Number(duration)})});await loadPanel();showMessage('Услуга обновлена.');}
+      catch(e){showMessage(e.message,true);}
+    };
+    const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=service.is_active?'Скрыть':'Показать';
+    toggle.onclick=async()=>{try{await api('/api/admin/services/'+service.id,{method:'PATCH',body:JSON.stringify({isActive:!service.is_active})});await loadPanel();showMessage('Статус услуги изменён.');}catch(e){showMessage(e.message,true);}};
+    actions.append(edit,toggle);item.append(title,info,actions);$('services').append(item);
+  });
+}
+function renderClients(clients) {
+  $('clients').replaceChildren();
+  if (!clients.length) {
+    const p=document.createElement('p');p.className='small';p.textContent='Пока никого нет. Список пуст — запись закрыта для всех.';$('clients').append(p);return;
+  }
+  clients.forEach(client=>{
+    const item=document.createElement('div');item.className='service';
+    const title=document.createElement('strong');title.textContent=client.client_name || 'Клиент без имени';
+    const info=document.createElement('div');info.className='small';info.textContent='Telegram ID: '+client.telegram_user_id+' · '+(client.is_allowed?'Доступ разрешён':'Доступ запрещён');
+    const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=client.is_allowed?'Запретить запись':'Разрешить запись';
+    toggle.onclick=async()=>{try{await api('/api/admin/clients/'+client.telegram_user_id,{method:'PATCH',body:JSON.stringify({isAllowed:!client.is_allowed})});await loadPanel();showMessage('Доступ клиента обновлён.');}catch(e){showMessage(e.message,true);}};
+    item.append(title,info,toggle);$('clients').append(item);
+  });
+}
+function renderWeekly(schedule) {
+  const byDay=new Map(schedule.map(row=>[Number(row.weekday),row]));
+  $('weekly').replaceChildren();
+  days.forEach((name,index)=>{
+    const row=byDay.get(index)||{weekday:index,is_working:false,start_time:null,end_time:null};
+    const wrap=document.createElement('div');wrap.className='day';
+    const dayName=document.createElement('strong');dayName.className='dayname';dayName.textContent=name;
+    const checkWrap=document.createElement('label');checkWrap.className='small';
+    const check=document.createElement('input');check.type='checkbox';check.checked=!!row.is_working;check.disabled=false;check.dataset.adminControl='1';checkWrap.append(check,document.createTextNode(' Рабочий день'));
+    const start=document.createElement('input');start.type='time';start.value=String(row.start_time||'10:00').slice(0,5);start.disabled=!row.is_working;start.dataset.adminControl='1';
+    const end=document.createElement('input');end.type='time';end.value=String(row.end_time||'18:00').slice(0,5);end.disabled=!row.is_working;end.dataset.adminControl='1';
+    const save=document.createElement('button');save.textContent='Сохранить';save.disabled=false;save.dataset.adminControl='1';
+    check.addEventListener('change',()=>{start.disabled=!check.checked;end.disabled=!check.checked;});
+    save.addEventListener('click',async()=>{
+      try{await api('/api/admin/weekly-schedule/'+index,{method:'PUT',body:JSON.stringify({isWorking:check.checked,startTime:check.checked?start.value:null,endTime:check.checked?end.value:null})});showMessage('Расписание: '+name+' сохранено.');}
+      catch(e){showMessage(e.message,true);}
+    });
+    wrap.append(dayName,checkWrap,start,end,save);$('weekly').append(wrap);
+  });
+  document.querySelectorAll('[data-admin-control]').forEach(el=>{if(el.type==='time'){const row=el.closest('.day');const enabled=row ? row.querySelector('input[type="checkbox"]').checked : connected;el.disabled=!connected||!enabled;}else{el.disabled=!connected;}});
+}
+$('connect').addEventListener('click',async()=>{try{await loadPanel();}catch(e){$('connection').textContent=e.message;showMessage(e.message,true);}});
+$('addClient').addEventListener('click',async()=>{
+  const telegramUserId=$('clientTelegramId').value.trim(),clientName=$('clientDisplayName').value.trim();
+  try{
+    await api('/api/admin/clients',{method:'POST',body:JSON.stringify({telegramUserId,clientName})});
+    $('clientTelegramId').value='';$('clientDisplayName').value='';
+    await loadPanel();showMessage('Клиент добавлен. Теперь ему разрешена запись.');
+  }catch(e){showMessage(e.message,true);}
+});
+$('addService').addEventListener('click',async()=>{
+  const name=$('newName').value.trim(),price=Number($('newPrice').value),duration=Number($('newDuration').value);
+  try{await api('/api/admin/services',{method:'POST',body:JSON.stringify({name,priceRub:price,durationMinutes:duration})});$('newName').value='';$('newPrice').value='';$('newDuration').value='';await loadPanel();showMessage('Услуга добавлена.');}
+  catch(e){showMessage(e.message,true);}
+});
+function syncSpecialTimeInputs(){const open=connected && $('specialMode').value==='open';$('specialStart').disabled=!open;$('specialEnd').disabled=!open;}
+$('specialMode').addEventListener('change',syncSpecialTimeInputs);
+syncSpecialTimeInputs();
+$('saveException').addEventListener('click',async()=>{
+  const date=$('specialDate').value,open=$('specialMode').value==='open';
+  try{await api('/api/admin/exceptions/'+date,{method:'PUT',body:JSON.stringify({isWorking:open,startTime:open?$('specialStart').value:null,endTime:open?$('specialEnd').value:null,note:$('specialNote').value})});showMessage('Особая дата сохранена.');}
+  catch(e){showMessage(e.message,true);}
+});
+</script>
+</body></html>
