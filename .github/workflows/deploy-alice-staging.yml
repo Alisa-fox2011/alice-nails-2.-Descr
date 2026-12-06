@@ -28,7 +28,7 @@ jobs:
           set -eu
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -f schema.sql
-          test -f worker.js
+          test -f worker.staging.js
           test -f wrangler.staging.toml
           grep -q '^name = "alice-nails-api-staging"$' wrangler.staging.toml
           grep -q '^database_name = "alice-nails-staging-db"$' wrangler.staging.toml
