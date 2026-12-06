@@ -1,5 +1,5 @@
 name = "alice-nails-api-staging"
-main = "worker.js"
+main = "worker.staging.js"
 compatibility_date = "2026-12-03"
 workers_dev = true
 preview_urls = false
