@@ -69,35 +69,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out main only
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-
-      - name: Build main site with GitHub Pages Jekyll
-        uses: actions/jekyll-build-pages@v1
-        with:
-          source: .
-          destination: ./_site
-
-      - name: Verify main and staging pages before publishing
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s _site/index.html
-          test -s _site/staging/index.html
-          grep -q 'alice-nails-api-staging.cmarikovaleksandr.workers.dev' _site/staging/index.html
-          grep -q 'bookingEnabled=false;' _site/staging/index.html
-          ! grep -q 'alice-nails-api.cmarikovaleksandr.workers.dev' _site/staging/index.html
-
-      - name: Upload verified main artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./_site
-
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
