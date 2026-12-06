@@ -1,0 +1,17 @@
+name = "alice-nails-api-staging"
+main = "worker.js"
+compatibility_date = "2026-12-03"
+workers_dev = true
+preview_urls = false
+
+# ВАЖНО: заменять только ID отдельной staging-базы.
+# Никогда не указывать ID alice-nails-db (production).
+[[d1_databases]]
+binding = "DB"
+database_name = "alice-nails-staging-db"
+database_id = "REPLACE_WITH_STAGING_D1_DATABASE_ID"
+
+[vars]
+ALLOWED_ORIGIN = "https://alisa-fox2011.github.io"
+BOOKING_ENABLED = "false"
+TELEGRAM_INIT_DATA_MAX_AGE = "86400"
