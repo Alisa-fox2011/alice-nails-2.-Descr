@@ -2,6 +2,13 @@ name: Deploy ALICE STAGING (isolated)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare/worker.staging.js'
+      - 'cloudflare/wrangler.staging.toml'
+      - 'cloudflare/schema.sql'
+      - '.github/workflows/deploy-alice-staging.yml'
 
 permissions:
   contents: read
