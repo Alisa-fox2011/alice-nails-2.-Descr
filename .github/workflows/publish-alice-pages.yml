@@ -1,0 +1,103 @@
+name: Publish ALICE site from main
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate Pages output
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out proposed source
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Verify source files and staging safety
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f index.html
+          test -f staging/index.html
+          grep -q 'alice-nails-api-staging.cmarikovaleksandr.workers.dev' staging/index.html
+          ! grep -q 'alice-nails-api.cmarikovaleksandr.workers.dev' staging/index.html
+          grep -q 'bookingEnabled=false;' staging/index.html
+          grep -q 'ТЕСТОВЫЙ СТЕНД ALICE' staging/index.html
+
+      - name: Build site with GitHub Pages Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: .
+          destination: ./_site
+
+      - name: Verify both published entry points
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s _site/index.html
+          test -s _site/staging/index.html
+          grep -q 'alice-nails-api-staging.cmarikovaleksandr.workers.dev' _site/staging/index.html
+          grep -q 'bookingEnabled=false;' _site/staging/index.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+  deploy:
+    name: Deploy main to GitHub Pages
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out main only
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Build main site with GitHub Pages Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: .
+          destination: ./_site
+
+      - name: Verify main and staging pages before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s _site/index.html
+          test -s _site/staging/index.html
+          grep -q 'alice-nails-api-staging.cmarikovaleksandr.workers.dev' _site/staging/index.html
+          grep -q 'bookingEnabled=false;' _site/staging/index.html
+          ! grep -q 'alice-nails-api.cmarikovaleksandr.workers.dev' _site/staging/index.html
+
+      - name: Upload verified main artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
