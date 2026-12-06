@@ -86,6 +86,7 @@ $('addAllowedClient')?.addEventListener('click',async()=>{const id=$('allowedCli
 
 async function initRemote(){try{const p=await api('/api/services');remoteServices=p.services||[];remoteReady=true;renderClient();renderCalendar();renderSlots();if(tg?.initData){try{await loadRemoteAdmin()}catch(e){remoteAdmin=false;}}}catch(e){$('bookingMessage').textContent='Не удалось загрузить данные сервера: '+e.message}}
 document.querySelectorAll('[data-tab]').forEach(b=>{if(b.dataset.tab==='master')b.addEventListener('click',async()=>{try{await loadRemoteAdmin()}catch(e){document.querySelector('[data-tab="client"]').click();alert('Кабинет мастера недоступен: '+e.message)}})});
+document.querySelectorAll('[data-tab="client"]').forEach(b=>b.addEventListener('click',()=>{remoteAdmin=false;if(remoteReady){renderClient();renderCalendar();renderSlots()}}));
 
 let remoteAvailability={weeklySchedule:[],exceptions:[],busy:[]};
 const localDaySchedule=daySchedule;
