@@ -1,3 +1,4 @@
+// Trigger isolated staging deployment and read-only API smoke tests.
 const headers = {"content-type":"application/json; charset=utf-8"};
 const out=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
 async function mac(keyBytes,message){const k=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(message)));}
