@@ -1,4 +1,5 @@
 name: Validate ALICE staging preview
+# Current validation uses JavaScript parser directly; no regex extraction.
 
 on:
   push:
