@@ -18,6 +18,58 @@ header{background:rgba(255,254,250,.96);padding:23px 16px 19px;border-bottom:1px
 .tabs{background:#eef4f1}.tab{border-radius:3px;letter-spacing:.3px;padding:12px 19px}.tab.active{background:#087f80;border-color:#087f80}
 .wrap{max-width:980px}.hero{position:relative;display:grid;grid-template-columns:1fr 1.08fr;align-items:center;gap:25px;text-align:left;padding:30px 0 34px}.hero-copy{padding:10px 8px}.hero h1{font-size:clamp(34px,6vw,54px);line-height:1.08;color:#18383a;margin:15px 0}.hero .intro{margin:0;max-width:440px;font:15px/1.8 Arial,sans-serif}.hero .eyebrow{letter-spacing:3.5px}.hero-photo{height:350px;overflow:hidden;border-radius:3px 70px 3px 3px;position:relative;box-shadow:16px 16px 0 #dce9e3}.hero-photo img{width:100%;height:100%;object-fit:cover;display:block}.hero-photo:after{content:'ALICE · NAILS WITH LOVE';position:absolute;bottom:15px;left:15px;background:#fffefaed;color:#087f80;padding:10px 14px;font:10px Arial,sans-serif;letter-spacing:2px}.hero-cta{margin-top:22px;display:inline-block;padding:13px 22px;background:#087f80;color:white;text-decoration:none;font:12px Arial,sans-serif;letter-spacing:1px;border:1px solid #087f80}.hero-note{color:#bd9a55;font:italic 14px Georgia,serif;margin-top:16px}.section{border-radius:3px;box-shadow:0 12px 35px #18383a0a;border-color:#e5e8e2;padding:25px}.sect-title{color:#18383a;font-size:28px}.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.gallery figure{margin:0;position:relative;overflow:hidden;background:#e8efeb}.gallery img{width:100%;height:220px;display:block;object-fit:cover;transition:transform .35s}.gallery figcaption{padding:11px 12px;background:#fffefa;color:#18383a;font:12px Arial,sans-serif;letter-spacing:.3px}.gallery small{display:block;color:#bd9a55;margin-top:4px}.service{border-radius:3px;border-color:#e3e8e2}.service h3{font-family:Georgia,serif;color:#18383a}.price{color:#087f80}.btn{border-radius:3px;background:#087f80}.btn.secondary{background:#e8f1ed;color:#087f80;border:1px solid #d3e2dc}.panel,.admin-card{border-radius:3px}.day.selected,.slot.selected{background:#087f80}.tag{color:#087f80}
 @media(max-width:600px){.hero{grid-template-columns:1fr;gap:16px;padding:20px 2px 26px}.hero-copy{padding:8px 4px}.hero-photo{height:255px;border-top-right-radius:48px;box-shadow:9px 9px 0 #dce9e3}.gallery{grid-template-columns:repeat(2,1fr);gap:9px}.gallery img{height:155px}.section{padding:19px 13px}.brand{font-size:34px}}
+
+/* Soft elegant refinement: rounded forms and a restrained handwritten accent */
+:root{--bg:#f4f8f6;--paper:#fffefa;--ink:#1b3d3c;--muted:#718783;--rose:#087f80;--gold:#bd9a55;--line:#e2ebe5;--soft:#eaf3ee}
+body{background:radial-gradient(ellipse at 12% 0%,#e6f1eb 0,transparent 36%),linear-gradient(180deg,#f8faf7 0%,#eef5f1 100%);font-family:Arial,sans-serif}
+header{border:0;background:rgba(255,254,250,.88);border-radius:0 0 34px 34px;box-shadow:0 8px 28px #173b3810;padding:24px 16px 21px}
+.brand{font-family:"Segoe Script","Brush Script MT","URW Chancery L",cursive;font-size:43px;font-weight:normal;letter-spacing:4px;color:#087f80}
+.sub{font-family:Arial,sans-serif;letter-spacing:4px}
+.tabs{background:transparent;padding:16px 12px 8px;gap:10px}
+.tab{border-radius:999px;padding:12px 20px;background:#fffefa;border-color:#e1eae4;box-shadow:0 3px 12px #173b3808}
+.tab.active{border-radius:999px}
+.wrap{padding-top:18px}
+.hero{gap:30px;padding:35px 5px 42px}
+.hero h1,.sect-title,.admin-card h3{font-family:"Segoe Script","Brush Script MT","URW Chancery L",Georgia,cursive;font-weight:normal}
+.hero h1{font-size:clamp(38px,7vw,57px);line-height:1.13;letter-spacing:-.7px}
+.hero-photo{border-radius:34px 100px 34px 100px;box-shadow:12px 14px 0 #dcebe3;overflow:hidden}
+.hero-photo img{border-radius:inherit}
+.hero-photo:after{border-radius:999px}
+.hero-cta,.btn{border-radius:999px}
+.hero-cta{padding:14px 24px;box-shadow:0 6px 16px #087f8024}
+.section{border-radius:27px;padding:29px;border:1px solid #e4ece6;box-shadow:0 12px 32px #24443b0b;background:rgba(255,254,250,.94)}
+.sect-title{font-size:31px}
+.gallery{gap:16px}
+.gallery figure{border-radius:22px;overflow:hidden}
+.gallery img{border-radius:22px 22px 0 0}
+.gallery figcaption{font-family:Arial,sans-serif;padding:13px 14px 15px}
+.service{border-radius:19px;padding:17px;border-color:#e4ece6}
+.service h3{font-family:"Segoe Script","Brush Script MT",Georgia,cursive;font-size:18px}
+.panel,.admin-card{border-radius:21px;border-color:#e4ece6}
+.panel{background:#fffefa}
+.day{border-radius:12px}
+.day.selected{border-radius:50%}
+.slot{border-radius:999px}
+.field input,.field select,.field textarea,.service-edit input{border-radius:13px}
+.notice{border-radius:16px}
+.admin-card{padding:21px;background:#fffefa}
+.tag{border-radius:999px}
+.foot{font-family:Arial,sans-serif}
+@media(max-width:600px){
+ .brand{font-size:40px}
+ .hero{gap:19px;padding:22px 3px 30px}
+ .hero h1{font-size:42px}
+ .hero-photo{height:250px;border-radius:28px 75px 28px 75px;box-shadow:8px 9px 0 #dcebe3}
+ .section{border-radius:23px;padding:21px 14px}
+ .sect-title{font-size:28px}
+ .gallery{gap:10px}
+ .gallery figure{border-radius:17px}
+ .gallery img{height:160px;border-radius:17px 17px 0 0}
+ .gallery figcaption{padding:10px;font-size:11px}
+ .service{border-radius:16px}
+ .tab{padding:11px 15px}
+}
+
 </style></head>
 <body>
 <div style="padding:9px 14px;text-align:center;background:#e7f3f2;color:#356d70;font-size:12px">ТЕСТОВАЯ ВЕРСИЯ · Данные сохраняются только на этом устройстве · Записи не отправляются</div>
