@@ -6,6 +6,13 @@ on:
     paths:
       - 'staging/index.html'
       - '.github/workflows/validate-staging-preview.yml'
+      - '.github/workflows/publish-alice-pages.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'staging/index.html'
+      - '.github/workflows/validate-staging-preview.yml'
+      - '.github/workflows/publish-alice-pages.yml'
 
 permissions:
   contents: read
@@ -51,3 +58,11 @@ jobs:
           writeFileSync('/tmp/alice-staging-preview.js', script);
           NODE
           node --check /tmp/alice-staging-preview.js
+
+      - name: Validate GitHub Pages workflow syntax and safety
+        if: hashFiles('.github/workflows/publish-alice-pages.yml') != ''
+        run: |
+          ruby -e "require 'yaml'; YAML.load_file('.github/workflows/publish-alice-pages.yml')"
+          grep -q 'branches:' .github/workflows/publish-alice-pages.yml
+          grep -q 'main' .github/workflows/publish-alice-pages.yml
+          grep -q 'actions/deploy-pages' .github/workflows/publish-alice-pages.yml
