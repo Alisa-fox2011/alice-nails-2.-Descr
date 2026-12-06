@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   deploy-staging:
-    if: github.ref == 'refs/heads/chore/alice-staging-infra'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
