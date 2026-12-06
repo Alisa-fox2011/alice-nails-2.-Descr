@@ -1,5 +1,4 @@
 name: Validate ALICE staging preview
-# Current validation uses JavaScript parser directly; no regex extraction.
 
 on:
   push:
@@ -26,21 +25,29 @@ jobs:
       - name: Validate isolated preview and JavaScript syntax
         run: |
           node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          const html = fs.readFileSync('staging/index.html', 'utf8');
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const html = readFileSync('staging/index.html', 'utf8');
           const checks = [
-            ['staging API only', html.includes("https://alice-nails-api-staging.cmarikovaleksandr.workers.dev") && !html.includes("https://alice-nails-api.cmarikovaleksandr.workers.dev")],
-            ['master tab hidden', !html.includes('data-tab="master"')],
+            ['staging API configured', html.includes("https://alice-nails-api-staging.cmarikovaleksandr.workers.dev")],
+            ['production API absent', !html.includes("https://alice-nails-api.cmarikovaleksandr.workers.dev")],
             ['booking hard-disabled', html.includes("bookingEnabled=false;") && html.includes("$('demoBook').textContent='Запись пока закрыта'")],
-            ['test banner present', html.includes('ТЕСТОВЫЙ СТЕНД ALICE')],
-            ['empty/error state safe', html.includes('remoteServices=[];state.services=[];bookingEnabled=false;')]
+            ['master tab hidden', !html.includes('data-tab="master"')],
+            ['preview banner present', html.includes('ТЕСТОВЫЙ СТЕНД ALICE')],
+            ['safe error state', html.includes('remoteServices=[];state.services=[];bookingEnabled=false;')]
           ];
           for (const [name, ok] of checks) {
             console.log((ok ? 'PASS ' : 'FAIL ') + name);
             if (!ok) process.exitCode = 1;
           }
-          const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(x => x[1]);
-          if (!scripts.length) throw new Error('No inline JavaScript found');
-          for (const script of scripts) new Function(script);
-          console.log('PASS inline JavaScript syntax');
+          const openTag = '<script>';
+          const closeTag = '</script>';
+          const start = html.indexOf(openTag);
+          if (start < 0 || html.indexOf(openTag, start + openTag.length) >= 0) {
+            throw new Error('Expected exactly one inline application script');
+          }
+          const end = html.indexOf(closeTag, start + openTag.length);
+          if (end < 0) throw new Error('Inline application script is not closed');
+          const script = html.slice(start + openTag.length, end);
+          writeFileSync('/tmp/alice-staging-preview.js', script);
           NODE
+          node --check /tmp/alice-staging-preview.js
