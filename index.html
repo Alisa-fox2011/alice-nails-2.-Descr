@@ -59,4 +59,27 @@ $('saveException').onclick=()=>{const date=$('exceptionDate').value,working=$('e
 $('reset').onclick=()=>{if(confirm('Сбросить все локальные изменения и вернуть исходный пример?')){state=clone(seed);chosenDate='';chosenTime='';localStorage.removeItem(KEY);renderAll()}};
 $('exceptionStart').disabled=$('exceptionEnd').disabled=true;$('exceptionMode').onchange=()=>{$('exceptionStart').disabled=$('exceptionEnd').disabled=$('exceptionMode').value!=='open'};
 $('hello').textContent='Добро пожаловать в ALICE';renderAll();
+
+/* ALICE remote API integration — preview branch */
+const API_BASE='https://alice-nails-api.cmarikovaleksandr.workers.dev';
+let remoteReady=false,remoteSnapshot=null,remoteAdmin=false,remoteServices=[];
+function apiHeaders(){const h={'Content-Type':'application/json'};const raw=tg?.initData||'';if(raw)h['X-Telegram-Init-Data']=raw;return h}
+async function api(path,options={}){const r=await fetch(API_BASE+path,{...options,headers:{...apiHeaders(),...(options.headers||{})}});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||('Ошибка API '+r.status));return data}
+function fromOverview(o){return {services:(o.services||[]).map(s=>({id:s.id,name:s.name,price:s.price_rub,duration:s.duration_minutes,active:!!s.is_active})),weekly:(o.weeklySchedule||[]).map(s=>({day:s.weekday,working:!!s.is_working,start:s.start_time||'10:00',end:s.end_time||'18:00'})),exceptions:(o.exceptions||[]).map(x=>({date:x.exception_date,working:!!x.is_working,start:x.start_time||'10:00',end:x.end_time||'18:00',note:x.note||''}))}}
+function snapshotRemote(){return clone(state)}
+async function loadRemoteAdmin(){if(!tg?.initData)throw new Error('Откройте кабинет мастера из Telegram.');const o=await api('/api/admin/overview');state=fromOverview(o);remoteSnapshot=snapshotRemote();remoteAdmin=true;remoteReady=true;renderAll();$('saveStatus').textContent='Данные загружены из общей базы ALICE'}
+async function persistRemote(){if(!remoteAdmin)throw new Error('Нет подтверждённого доступа мастера.');const old=remoteSnapshot||{services:[],weekly:[],exceptions:[]};
+for(const s of state.services){const prev=old.services.find(x=>x.id===s.id);if(!prev){await api('/api/admin/services',{method:'POST',body:JSON.stringify({name:s.name,priceRub:s.price,durationMinutes:s.duration})})}else{const patch={};if(prev.name!==s.name)patch.name=s.name;if(prev.price!==s.price)patch.priceRub=s.price;if(prev.duration!==s.duration)patch.durationMinutes=s.duration;if(prev.active!==s.active)patch.isActive=s.active;if(Object.keys(patch).length)await api('/api/admin/services/'+s.id,{method:'PATCH',body:JSON.stringify(patch)})}}
+for(const prev of old.services){if(!state.services.some(x=>x.id===prev.id))await api('/api/admin/services/'+prev.id,{method:'DELETE'})}
+for(let i=0;i<state.weekly.length;i++){const s=state.weekly[i],p=old.weekly[i];if(!p||s.working!==p.working||s.start!==p.start||s.end!==p.end)await api('/api/admin/weekly-schedule/'+i,{method:'PUT',body:JSON.stringify({isWorking:s.working,startTime:s.working?s.start:null,endTime:s.working?s.end:null})})}
+for(const x of state.exceptions){const p=old.exceptions.find(y=>y.date===x.date);if(!p||p.working!==x.working||p.start!==x.start||p.end!==x.end||p.note!==x.note)await api('/api/admin/exceptions/'+x.date,{method:'PUT',body:JSON.stringify({isWorking:x.working,startTime:x.working?x.start:null,endTime:x.working?x.end:null,note:x.note||''})})}
+for(const p of old.exceptions){if(!state.exceptions.some(x=>x.date===p.date))await api('/api/admin/exceptions/'+p.date,{method:'DELETE'})}
+await loadRemoteAdmin();$('saveStatus').textContent='Сохранено в общей базе ALICE'}
+save=async function(){try{$('saveStatus').textContent='Сохраняю в общей базе…';await persistRemote()}catch(e){$('saveStatus').textContent='Не удалось сохранить: '+e.message;alert('ALICE: '+e.message)}};
+const localRenderClient=renderClient;
+renderClient=function(){if(remoteReady&&!remoteAdmin){state.services=remoteServices.map(s=>({id:s.id,name:s.name,price:s.price_rub,duration:s.duration_minutes,active:true}))}localRenderClient()};
+async function initRemote(){try{const p=await api('/api/services');remoteServices=p.services||[];remoteReady=true;renderClient();renderCalendar();renderSlots();if(tg?.initData){try{await loadRemoteAdmin()}catch(e){remoteAdmin=false;}}}catch(e){$('bookingMessage').textContent='Не удалось загрузить данные сервера: '+e.message}}
+document.querySelectorAll('[data-tab]').forEach(b=>{if(b.dataset.tab==='master')b.addEventListener('click',async()=>{try{await loadRemoteAdmin()}catch(e){document.querySelector('[data-tab="client"]').click();alert('Кабинет мастера недоступен: '+e.message)}})});
+initRemote();
+
 </script></body></html>
