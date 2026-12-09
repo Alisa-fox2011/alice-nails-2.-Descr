@@ -148,6 +148,30 @@ html body .admin-card {
   box-shadow: none !important;
   background-clip: padding-box !important;
 }
+
+/* ALICE SERVICES BUTTONS — explicitly frameless */
+html body #clientServices .service button,
+html body #clientServices .service button:hover,
+html body #clientServices .service button:focus,
+html body #clientServices .service button:focus-visible,
+html body #clientServices .service button:active,
+html body #clientServices .service button[data-pick] {
+  border: none !important;
+  border-width: 0 !important;
+  border-style: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+}
+html body #clientServices .service button::before,
+html body #clientServices .service button::after {
+  content: none !important;
+  display: none !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
 </style></head>
 <body>
 <div style="padding:9px 14px;text-align:center;background:#e7f3f2;color:#356d70;font-size:12px">ТЕСТОВАЯ ВЕРСИЯ · Данные сохраняются только на этом устройстве · Записи не отправляются</div>
