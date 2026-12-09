@@ -25,5 +25,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate current visual UI integration preview
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; const html=fs.readFileSync('staging/current-ui-integration-preview.html','utf8'); const scripts=[...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(x=>x[1]).filter(x=>x.trim()); if(scripts.length!==1) throw new Error('Expected exactly one inline application script'); new Function(scripts[0]); for(const id of ['clientPhone','adminBookings','adminClients','allowedClientId']) if(!html.includes('id=\\"'+id+'\\"')) throw new Error('Missing UI element: '+id); if(!html.includes('BOOKING_ENABLED') || !html.includes('bookingEnabled=false')) throw new Error('Booking must remain disabled'); if(!html.includes('alice-nails-api-staging.cmarikovaleksandr.workers.dev')) throw new Error('Staging API URL missing'); if(html.includes('alice-nails-api.cmarikovaleksandr.workers.dev')) throw new Error('Production API URL must not be present'); console.log('Current UI integration preview: syntax and safety checks passed');"
       - name: Run isolated staging Worker tests
         run: node --experimental-default-type=module --test cloudflare/test/worker.staging.test.js
