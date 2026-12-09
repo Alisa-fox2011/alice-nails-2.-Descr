@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../worker.staging.js";
+
+function makeDb() {
+  const calls = [];
+  return {
+    calls,
+    prepare(sql) {
+      const call = { sql, values: [] };
+      calls.push(call);
+      const statement = {
+        bind(...values) { call.values = values; return statement; },
+        async all() {
+          if (sql.includes("FROM weekly_schedule")) {
+            return { results: Array.from({ length: 7 }, (_, weekday) => ({
+              weekday, is_working: 0, start_time: null, end_time: null
+            })) };
+          }
+          return { results: [] };
+        },
+        async first() { return null; },
+        async run() { return { success: true }; }
+      };
+      return statement;
+    }
+  };
+}
+
+const env = (DB = makeDb()) => ({
+  DB,
+  ALLOWED_ORIGIN: "https://alisa-fox2011.github.io",
+  BOOKING_ENABLED: "false"
+});
+
+async function request(path, { method = "GET", headers = {}, body } = {}, bindings = env()) {
+  const req = new Request("https://alice-staging.test" + path, {
+    method,
+    headers: new Headers(headers),
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  return worker.fetch(req, bindings);
+}
+
+test("health endpoint responds without touching the database", async () => {
+  const DB = makeDb();
+  const response = await request("/api/health", {}, env(DB));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, service: "alice-nails-api" });
+  assert.equal(DB.calls.length, 0);
+});
+
+test("services endpoint returns the active service list from D1", async () => {
+  const DB = makeDb();
+  const response = await request("/api/services", {}, env(DB));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { services: [] });
+  assert.match(DB.calls[0].sql, /FROM services WHERE is_active=1/);
+});
+
+test("availability rejects an invalid month before querying D1", async () => {
+  const DB = makeDb();
+  const response = await request("/api/availability?month=2026-13", {}, env(DB));
+  assert.equal(response.status, 400);
+  assert.equal(DB.calls.length, 0);
+});
+
+test("availability returns weekly schedule, exceptions and busy intervals", async () => {
+  const DB = makeDb();
+  const response = await request("/api/availability?month=2026-12", {}, env(DB));
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.bookingEnabled, false);
+  assert.equal(payload.weeklySchedule.length, 7);
+  assert.deepEqual(payload.exceptions, []);
+  assert.deepEqual(payload.busy, []);
+  assert.equal(DB.calls.length, 3);
+});
+
+test("booking endpoint stays closed when staging flag is false", async () => {
+  const DB = makeDb();
+  const response = await request("/api/bookings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: { serviceId: 1, name: "Тест", phone: "+70000000000", startsAt: "2030-01-01T10:00:00.000Z" }
+  }, env(DB));
+  assert.equal(response.status, 423);
+  assert.match((await response.json()).error, /закрыта/i);
+  assert.equal(DB.calls.length, 0);
+});
+
+test("admin API refuses access when Telegram credentials are not configured", async () => {
+  const response = await request("/api/admin/overview");
+  assert.equal(response.status, 503);
+});
+
+test("CORS is granted only to the configured site origin", async () => {
+  const allowed = await request("/api/health", {
+    headers: { Origin: "https://alisa-fox2011.github.io" }
+  });
+  assert.equal(allowed.headers.get("Access-Control-Allow-Origin"), "https://alisa-fox2011.github.io");
+
+  const denied = await request("/api/health", {
+    headers: { Origin: "https://example.invalid" }
+  });
+  assert.equal(denied.headers.get("Access-Control-Allow-Origin"), null);
+});
+
+test("preflight responds with 204 and no-store headers", async () => {
+  const response = await request("/api/health", {
+    method: "OPTIONS",
+    headers: { Origin: "https://alisa-fox2011.github.io" }
+  });
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+});
