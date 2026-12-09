@@ -416,8 +416,10 @@ test("booking collision is rejected and the atomic outbox insert affects zero ro
   }, { ...env(DB), BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
   assert.equal(response.status, 409);
   assert.match((await response.json()).error, /занято/i);
+  const bookingInsert = calls.find(call => call.sql.includes("INSERT INTO bookings"));
   const outboxInsert = calls.find(call => call.sql.includes("INSERT INTO notification_outbox"));
-  assert.ok(outboxInsert, "the second statement must be the guarded outbox insert");
+  assert.ok(bookingInsert && outboxInsert, "both statements must be prepared for one atomic D1 batch");
   assert.match(outboxInsert.sql, /FROM bookings WHERE id=\?/);
-  assert.equal(outboxInsert.values[3], outboxInsert.values[3], "outbox insert statement must be bound");
+  assert.equal(outboxInsert.values[3], bookingInsert.values[0], "outbox row must reference only the booking inserted by the first statement");
+  assert.equal(outboxInsert.values[3], bookingInsert.values[0]);
 });
