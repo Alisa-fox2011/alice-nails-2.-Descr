@@ -195,3 +195,39 @@ test("admin API rejects stale Telegram initData", async () => {
   assert.equal(response.status, 401);
   assert.equal(DB.calls.length, 0);
 });
+
+
+test("admin cannot confirm a booking that overlaps another active booking", async () => {
+  const calls = [];
+  const DB = {
+    calls,
+    prepare(sql) {
+      const call = { sql, values: [] };
+      calls.push(call);
+      const statement = {
+        bind(...values) { call.values = values; return statement; },
+        async first() {
+          if (sql.includes("SELECT id FROM bookings WHERE id=?")) return { id: "11111111-1111-4111-8111-111111111111" };
+          if (sql.includes("UPDATE bookings SET status=?")) return null;
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { return { success: true }; }
+      };
+      return statement;
+    }
+  };
+  const token = "test-bot-token";
+  const initData = signedTelegramInitData(token, 123456);
+  const response = await request("/api/admin/bookings/11111111-1111-4111-8111-111111111111", {
+    method: "PATCH",
+    headers: { "X-Telegram-Init-Data": initData },
+    body: { status: "confirmed" }
+  }, { ...env(DB), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /занято/i);
+  const update = calls.find(call => call.sql.includes("UPDATE bookings SET status=?"));
+  assert.ok(update, "expected conditional status update");
+  assert.match(update.sql, /NOT EXISTS/);
+  assert.match(update.sql, /other\.starts_at<bookings\.ends_at/);
+});
