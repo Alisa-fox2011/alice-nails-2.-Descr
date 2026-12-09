@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { createHmac } from "node:crypto";
 import worker from "../worker.staging.js";
 
 function makeDb() {
@@ -132,7 +133,7 @@ test("current approved UI integration preview keeps booking disabled and script 
 });
 
 
-async function signedTelegramInitData(token, userId, authDate = Math.floor(Date.now() / 1000)) {
+function signedTelegramInitData(token, userId, authDate = Math.floor(Date.now() / 1000)) {
   const params = new URLSearchParams({
     auth_date: String(authDate),
     query_id: "AAEAAExample",
@@ -142,23 +143,16 @@ async function signedTelegramInitData(token, userId, authDate = Math.floor(Date.
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => key + "=" + value)
     .join("\\n");
-  const encoder = new TextEncoder();
-  const secretKey = await crypto.subtle.importKey(
-    "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
-  );
-  const secret = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(token));
-  const signingKey = await crypto.subtle.importKey(
-    "raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
-  );
-  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", signingKey, encoder.encode(check)));
-  params.set("hash", [...signature].map(byte => byte.toString(16).padStart(2, "0")).join(""));
+  const secret = createHmac("sha256", "WebAppData").update(token).digest();
+  const hash = createHmac("sha256", secret).update(check).digest("hex");
+  params.set("hash", hash);
   return params.toString();
 }
 
 test("admin API rejects a tampered Telegram initData before querying D1", async () => {
   const DB = makeDb();
   const token = "test-bot-token";
-  const initData = await signedTelegramInitData(token, 123456);
+  const initData = signedTelegramInitData(token, 123456);
   const tampered = initData.replace("first_name%22%3A%22Test", "first_name%22%3A%22Evil");
   const response = await request("/api/admin/overview", {
     headers: { "X-Telegram-Init-Data": tampered }
