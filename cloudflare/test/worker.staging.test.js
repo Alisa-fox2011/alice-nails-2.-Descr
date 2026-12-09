@@ -125,8 +125,8 @@ test("current approved UI integration preview keeps booking disabled and script 
   for (const id of ["clientPhone", "adminBookings", "adminClients", "allowedClientId"]) {
     assert.match(html, new RegExp('id="' + id + '"'));
   }
-  assert.match(html, /alice-nails-api-staging\\.cmarikovaleksandr\\.workers\\.dev/);
+  assert.match(html, /alice-nails-api-staging\.cmarikovaleksandr\.workers\.dev/);
   assert.match(html, /bookingEnabled=false/);
-  assert.doesNotMatch(html, /alice-nails-api\\.cmarikovaleksandr\\.workers\\.dev/);
+  assert.doesNotMatch(html, /alice-nails-api\.cmarikovaleksandr\.workers\.dev/);
   assert.doesNotMatch(html, /id="reset"/, "local-only reset must not be shown in connected admin UI");
 });
