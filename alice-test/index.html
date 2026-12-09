@@ -58,14 +58,22 @@ button,.btn,.hero-cta,.tab,.monthbar button,.slot{border:0!important;outline:0}
 }
 
 
-/* ALICE: remove borders from every button in every view */
-button,
-button:hover,
-button:focus,
-button:focus-visible,
-button:active {
+/* ALICE: flat, borderless controls in client and master views.
+   Remove both CSS borders and the shadows that can look like button frames. */
+:where(button, input[type="button"], input[type="submit"], input[type="reset"],
+       [role="button"], .btn, .tab, .slot, .hero-cta) {
   border: 0 !important;
+  border-width: 0 !important;
+  border-style: none !important;
   outline: 0 !important;
+  box-shadow: none !important;
+}
+:where(button, input[type="button"], input[type="submit"], input[type="reset"],
+       [role="button"], .btn, .tab, .slot, .hero-cta)::before,
+:where(button, input[type="button"], input[type="submit"], input[type="reset"],
+       [role="button"], .btn, .tab, .slot, .hero-cta)::after {
+  border: 0 !important;
+  box-shadow: none !important;
 }
 </style></head>
 <body>
