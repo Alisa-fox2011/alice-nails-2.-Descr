@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "cloudflare/**"
+      - "staging/current-ui-integration-preview.html"
+      - ".github/scripts/validate-alice-current-ui.mjs"
       - ".github/workflows/cloudflare-worker-tests.yml"
       - ".github/scripts/validate-alice-current-ui.mjs"
   push:
