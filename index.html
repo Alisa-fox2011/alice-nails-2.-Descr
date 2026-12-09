@@ -38,6 +38,36 @@ html body .slot::before,html body .slot::after {
  border:0!important; outline:0!important; box-shadow:none!important;
 }
 html body button::-moz-focus-inner {border:0!important;padding:0!important;}
+/* ALICE BUTTON FRAME OVERRIDE — stronger selectors for active and secondary states */
+html body button.tab,
+html body button.tab.active,
+html body button.btn,
+html body button.btn.secondary,
+html body button.btn.danger,
+html body button.slot,
+html body .monthbar button,
+html body button#prev,
+html body button#next,
+html body a.hero-cta,
+html body [role="button"] {
+  border: none !important;
+  border-top: none !important;
+  border-right: none !important;
+  border-bottom: none !important;
+  border-left: none !important;
+  border-width: 0 !important;
+  border-color: transparent !important;
+  border-style: none !important;
+  border-image: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+html body button.tab.active,
+html body button.btn.secondary {
+  border: 0 !important;
+  border-color: transparent !important;
+}
+
 </style></head>
 <body>
 <div style="padding:9px 14px;text-align:center;background:#f3e8e4;color:#795e5b;font-size:12px">ТЕСТОВАЯ ВЕРСИЯ · Данные сохраняются только на этом устройстве · Записи не отправляются</div>
