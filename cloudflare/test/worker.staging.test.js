@@ -231,3 +231,113 @@ test("admin cannot confirm a booking that overlaps another active booking", asyn
   assert.match(update.sql, /NOT EXISTS/);
   assert.match(update.sql, /other\.starts_at<bookings\.ends_at/);
 });
+
+
+test("booking is atomically paired with a durable notification outbox item", async () => {
+  const calls = [];
+  let bookingCreated = false;
+  const DB = {
+    calls,
+    prepare(sql) {
+      const call = { sql, values: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.values = values; return statement; },
+        async first() {
+          if (sql.includes("FROM allowed_clients")) return { is_allowed: 1 };
+          if (sql.includes("FROM services WHERE id=?")) return { id: 1, name: "Маникюр", duration_minutes: 60 };
+          if (sql.includes("FROM schedule_exceptions")) return null;
+          if (sql.includes("FROM weekly_schedule")) return { is_working: 1, start_time: "00:00", end_time: "23:59" };
+          if (sql.includes("FROM bookings WHERE id=?")) return bookingCreated ? {
+            id: call.values[0], starts_at: "2035-01-01T09:00:00.000Z",
+            ends_at: "2035-01-01T10:00:00.000Z", status: "pending"
+          } : null;
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { return { success: true }; }
+      };
+      return statement;
+    },
+    async batch(statements) {
+      assert.equal(statements.length, 2, "booking and notification must be one D1 batch");
+      bookingCreated = true;
+      return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+    }
+  };
+  const token = "test-bot-token";
+  const initData = signedTelegramInitData(token, 987654);
+  const date = new Date(Date.now() + 5 * 86400000);
+  date.setUTCHours(9, 0, 0, 0);
+  const response = await request("/api/bookings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
+    body: { serviceId: 1, name: "Тестовый клиент", phone: "+70000000000", startsAt: date.toISOString() }
+  }, { ...env(DB), BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 201);
+  const payload = await response.json();
+  assert.equal(payload.notification, "queued");
+  assert.equal(payload.booking.status, "pending");
+  assert.ok(calls.some(call => call.sql.includes("INSERT INTO notification_outbox")));
+});
+
+test("booking refuses to open when the master notification recipient is not configured", async () => {
+  const DB = makeDb();
+  const token = "test-bot-token";
+  const response = await request("/api/bookings", {
+    method: "POST",
+    headers: { "X-Telegram-Init-Data": signedTelegramInitData(token, 987654) },
+    body: { serviceId: 1, name: "Тестовый клиент", phone: "+70000000000", startsAt: "2035-01-01T09:00:00.000Z" }
+  }, { ...env(DB), BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token });
+  assert.equal(response.status, 503);
+  assert.equal(DB.calls.length, 0);
+});
+
+test("scheduled outbox sends queued Telegram messages and marks them sent", async () => {
+  const calls = [];
+  let claimed = false;
+  const DB = {
+    prepare(sql) {
+      const call = { sql, values: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.values = values; return statement; },
+        async first() {
+          if (sql.includes("UPDATE notification_outbox SET status='sending'")) {
+            if (claimed) return null;
+            claimed = true;
+            return { id: "outbox-1", recipient_telegram_id: "123456", message_text: "Новая заявка", attempts: 1 };
+          }
+          return null;
+        },
+        async run() { return { success: true }; }
+      };
+      return statement;
+    }
+  };
+  const originalFetch = globalThis.fetch;
+  let sentPayload;
+  globalThis.fetch = async (url, options) => {
+    assert.match(String(url), /api\.telegram\.org\/bot/);
+    sentPayload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+  };
+  try {
+    let scheduledPromise;
+    worker.scheduled({}, { DB, TELEGRAM_BOT_TOKEN: "test-bot-token", ADMIN_TELEGRAM_USER_ID: "123456" }, {
+      waitUntil(promise) { scheduledPromise = promise; }
+    });
+    await scheduledPromise;
+  } finally { globalThis.fetch = originalFetch; }
+  assert.equal(sentPayload.chat_id, "123456");
+  assert.equal(sentPayload.text, "Новая заявка");
+  assert.ok(calls.some(call => call.sql.includes("SET status='sent'")));
+});
+
+test("staging schema defines a durable, unique outbox per booking", () => {
+  const schema = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS notification_outbox/);
+  assert.match(schema, /booking_id TEXT NOT NULL UNIQUE REFERENCES bookings\(id\)/);
+  assert.match(schema, /CHECK\(status IN\('pending','sending','sent','dead'\)\)/);
+  const config = readFileSync(new URL("../wrangler.staging.toml", import.meta.url), "utf8");
+  assert.match(config, /crons = \["\* \* \* \* \*"\]/);
+  assert.match(config, /BOOKING_ENABLED = "false"/);
+});
