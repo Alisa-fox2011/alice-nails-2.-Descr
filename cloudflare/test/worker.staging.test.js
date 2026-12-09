@@ -341,3 +341,40 @@ test("staging schema defines a durable, unique outbox per booking", () => {
   assert.match(config, /crons = \["\* \* \* \* \*"\]/);
   assert.match(config, /BOOKING_ENABLED = "false"/);
 });
+
+
+test("scheduled outbox schedules a retry when Telegram delivery fails", async () => {
+  const calls = [];
+  let claimed = false;
+  const DB = {
+    prepare(sql) {
+      const call = { sql, values: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.values = values; return statement; },
+        async first() {
+          if (sql.includes("UPDATE notification_outbox SET status='sending'")) {
+            if (claimed) return null;
+            claimed = true;
+            return { id: "outbox-retry", recipient_telegram_id: "123456", message_text: "Новая заявка", attempts: 2 };
+          }
+          return null;
+        },
+        async run() { return { success: true }; }
+      };
+      return statement;
+    }
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, description: "temporary failure" }), { status: 503 });
+  try {
+    let scheduledPromise;
+    worker.scheduled({}, { DB, TELEGRAM_BOT_TOKEN: "test-bot-token", ADMIN_TELEGRAM_USER_ID: "123456" }, {
+      waitUntil(promise) { scheduledPromise = promise; }
+    });
+    await scheduledPromise;
+  } finally { globalThis.fetch = originalFetch; }
+  const retry = calls.find(call => call.sql.includes("UPDATE notification_outbox SET status=?"));
+  assert.ok(retry, "failed delivery must update the queue item");
+  assert.deepEqual(retry.values.slice(0, 3), ["pending", "+60 seconds", "Telegram delivery failed (HTTP 503)"]);
+  assert.equal(retry.values[3], "outbox-retry");
+});
