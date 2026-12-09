@@ -15,7 +15,12 @@ for (const id of ["clientPhone", "adminBookings", "adminClients", "allowedClient
 }
 
 assert.ok(html.includes("alice-nails-api-staging.cmarikovaleksandr.workers.dev"), "staging API URL missing");
-assert.ok(html.includes("bookingEnabled=false"), "booking must remain disabled");
+assert.ok(html.includes("bookingEnabled=false"), "booking must remain disabled by default");
+assert.ok(html.includes("bookingEnabled=data.bookingEnabled===true"), "booking must follow the staging API feature flag");
+assert.ok(html.includes("api('/api/bookings'"), "client booking form must submit through the staging API helper");
+assert.ok(html.includes("result.booking?.id"), "client UI must verify the server-created booking ID");
+assert.ok(html.includes("Это время уже прошло"), "past booking slots must be disabled");
+assert.ok(html.includes("Это время уже занято"), "busy booking slots must be disabled");
 assert.ok(!html.includes("alice-nails-api.cmarikovaleksandr.workers.dev"), "production API URL must not be present");
 assert.ok(!html.includes('id="reset"'), "local-only reset must not be shown in connected admin UI");
 assert.ok(html.includes("--bg:#f3f8f8"), "approved current color palette is missing");
