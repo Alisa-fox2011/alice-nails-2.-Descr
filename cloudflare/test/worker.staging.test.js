@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import worker from "../worker.staging.js";
 
 function makeDb() {
@@ -113,4 +115,18 @@ test("preflight responds with 204 and no-store headers", async () => {
   });
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
+});
+
+test("current approved UI integration preview keeps booking disabled and script valid", () => {
+  const html = readFileSync(new URL("../../staging/current-ui-integration-preview.html", import.meta.url), "utf8");
+  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(match => match[1]).filter(script => script.trim());
+  assert.equal(scripts.length, 1, "expected one application script");
+  assert.doesNotThrow(() => new vm.Script(scripts[0]), "application JavaScript must parse");
+  for (const id of ["clientPhone", "adminBookings", "adminClients", "allowedClientId"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.match(html, /alice-nails-api-staging\\.cmarikovaleksandr\\.workers\\.dev/);
+  assert.match(html, /bookingEnabled=false/);
+  assert.doesNotMatch(html, /alice-nails-api\\.cmarikovaleksandr\\.workers\\.dev/);
+  assert.doesNotMatch(html, /id="reset"/, "local-only reset must not be shown in connected admin UI");
 });
