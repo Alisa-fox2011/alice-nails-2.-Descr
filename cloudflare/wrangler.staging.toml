@@ -4,6 +4,10 @@ compatibility_date = "2026-12-03"
 workers_dev = true
 preview_urls = false
 
+# Retry queued Telegram notifications once per minute.
+[triggers]
+crons = ["* * * * *"]
+
 # Dedicated staging D1 database. Must remain separate from production.
 [[d1_databases]]
 binding = "DB"
