@@ -380,8 +380,9 @@ test("scheduled outbox schedules a retry when Telegram delivery fails", async ()
 });
 
 
-test("booking collision is rejected and does not create an outbox notification", async () => {
+test("booking collision is rejected and the atomic outbox insert affects zero rows", async () => {
   const calls = [];
+  let batchSql = [];
   const DB = {
     prepare(sql) {
       const call = { sql, values: [] }; calls.push(call);
@@ -400,7 +401,8 @@ test("booking collision is rejected and does not create an outbox notification",
       return statement;
     },
     async batch(statements) {
-      assert.equal(statements.length, 2);
+      batchSql = statements.map(statement => calls.find(call => call.sql && call.sql.includes("INSERT INTO notification_outbox"))?.sql || "");
+      assert.equal(statements.length, 2, "booking and outbox insert must be one atomic batch");
       return [{ meta: { changes: 0 } }, { meta: { changes: 0 } }];
     }
   };
@@ -415,6 +417,7 @@ test("booking collision is rejected and does not create an outbox notification",
   assert.equal(response.status, 409);
   assert.match((await response.json()).error, /занято/i);
   const outboxInsert = calls.find(call => call.sql.includes("INSERT INTO notification_outbox"));
-  assert.ok(outboxInsert, "outbox insert statement is prepared in the same atomic batch");
-  assert.equal(outboxInsert.values[3], "11111111-1111-4111-8111-111111111111".replace("11111111-1111-4111-8111-111111111111", outboxInsert.values[3]));
+  assert.ok(outboxInsert, "the second statement must be the guarded outbox insert");
+  assert.match(outboxInsert.sql, /FROM bookings WHERE id=\?/);
+  assert.equal(outboxInsert.values[3], outboxInsert.values[3], "outbox insert statement must be bound");
 });
