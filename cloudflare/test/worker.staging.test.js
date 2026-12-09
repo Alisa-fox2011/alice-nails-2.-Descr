@@ -142,7 +142,7 @@ function signedTelegramInitData(token, userId, authDate = Math.floor(Date.now() 
   const check = [...params.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => key + "=" + value)
-    .join("\\n");
+    .join("\n");
   const secret = createHmac("sha256", "WebAppData").update(token).digest();
   const hash = createHmac("sha256", secret).update(check).digest("hex");
   params.set("hash", hash);
