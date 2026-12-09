@@ -130,3 +130,74 @@ test("current approved UI integration preview keeps booking disabled and script 
   assert.doesNotMatch(html, /alice-nails-api\.cmarikovaleksandr\.workers\.dev/);
   assert.doesNotMatch(html, /id="reset"/, "local-only reset must not be shown in connected admin UI");
 });
+
+
+async function signedTelegramInitData(token, userId, authDate = Math.floor(Date.now() / 1000)) {
+  const params = new URLSearchParams({
+    auth_date: String(authDate),
+    query_id: "AAEAAExample",
+    user: JSON.stringify({ id: userId, first_name: "Test" })
+  });
+  const check = [...params.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => key + "=" + value)
+    .join("\\n");
+  const encoder = new TextEncoder();
+  const secretKey = await crypto.subtle.importKey(
+    "raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const secret = await crypto.subtle.sign("HMAC", secretKey, encoder.encode(token));
+  const signingKey = await crypto.subtle.importKey(
+    "raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", signingKey, encoder.encode(check)));
+  params.set("hash", [...signature].map(byte => byte.toString(16).padStart(2, "0")).join(""));
+  return params.toString();
+}
+
+test("admin API rejects a tampered Telegram initData before querying D1", async () => {
+  const DB = makeDb();
+  const token = "test-bot-token";
+  const initData = await signedTelegramInitData(token, 123456);
+  const tampered = initData.replace("first_name%22%3A%22Test", "first_name%22%3A%22Evil");
+  const response = await request("/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": tampered }
+  }, { ...env(DB), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 401);
+  assert.equal(DB.calls.length, 0);
+});
+
+test("admin API rejects a valid Telegram user who is not the configured master", async () => {
+  const DB = makeDb();
+  const token = "test-bot-token";
+  const initData = await signedTelegramInitData(token, 123456);
+  const response = await request("/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": initData }
+  }, { ...env(DB), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "654321" });
+  assert.equal(response.status, 403);
+  assert.equal(DB.calls.length, 0);
+});
+
+test("admin API validates weekly hours before writing to D1", async () => {
+  const DB = makeDb();
+  const token = "test-bot-token";
+  const initData = await signedTelegramInitData(token, 123456);
+  const response = await request("/api/admin/weekly-schedule/1", {
+    method: "PUT",
+    headers: { "X-Telegram-Init-Data": initData },
+    body: { isWorking: true, startTime: "18:00", endTime: "10:00" }
+  }, { ...env(DB), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 400);
+  assert.equal(DB.calls.length, 0);
+});
+
+test("admin API rejects stale Telegram initData", async () => {
+  const DB = makeDb();
+  const token = "test-bot-token";
+  const initData = await signedTelegramInitData(token, 123456, Math.floor(Date.now() / 1000) - 90000);
+  const response = await request("/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": initData }
+  }, { ...env(DB), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 401);
+  assert.equal(DB.calls.length, 0);
+});
