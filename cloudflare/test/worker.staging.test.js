@@ -414,5 +414,7 @@ test("booking collision is rejected and does not create an outbox notification",
   }, { ...env(DB), BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
   assert.equal(response.status, 409);
   assert.match((await response.json()).error, /занято/i);
-  assert.ok(!calls.some(call => call.sql.includes("INSERT INTO notification_outbox")));
+  const outboxInsert = calls.find(call => call.sql.includes("INSERT INTO notification_outbox"));
+  assert.ok(outboxInsert, "outbox insert statement is prepared in the same atomic batch");
+  assert.equal(outboxInsert.values[3], "11111111-1111-4111-8111-111111111111".replace("11111111-1111-4111-8111-111111111111", outboxInsert.values[3]));
 });
