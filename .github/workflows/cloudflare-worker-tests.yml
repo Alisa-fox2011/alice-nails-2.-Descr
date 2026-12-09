@@ -5,6 +5,7 @@ on:
     paths:
       - "cloudflare/**"
       - ".github/workflows/cloudflare-worker-tests.yml"
+      - ".github/scripts/validate-alice-current-ui.mjs"
   push:
     branches:
       - "work/integrate-current-ui-staging-api"
