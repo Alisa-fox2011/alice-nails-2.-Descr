@@ -378,3 +378,41 @@ test("scheduled outbox schedules a retry when Telegram delivery fails", async ()
   assert.deepEqual(retry.values.slice(0, 3), ["pending", "+60 seconds", "Telegram delivery failed (HTTP 503)"]);
   assert.equal(retry.values[3], "outbox-retry");
 });
+
+
+test("booking collision is rejected and does not create an outbox notification", async () => {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      const call = { sql, values: [] }; calls.push(call);
+      const statement = {
+        bind(...values) { call.values = values; return statement; },
+        async first() {
+          if (sql.includes("FROM allowed_clients")) return { is_allowed: 1 };
+          if (sql.includes("FROM services WHERE id=?")) return { id: 1, name: "Маникюр", duration_minutes: 60 };
+          if (sql.includes("FROM schedule_exceptions")) return null;
+          if (sql.includes("FROM weekly_schedule")) return { is_working: 1, start_time: "00:00", end_time: "23:59" };
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { return { success: true }; }
+      };
+      return statement;
+    },
+    async batch(statements) {
+      assert.equal(statements.length, 2);
+      return [{ meta: { changes: 0 } }, { meta: { changes: 0 } }];
+    }
+  };
+  const token = "test-bot-token";
+  const date = new Date(Date.now() + 5 * 86400000);
+  date.setUTCHours(9, 0, 0, 0);
+  const response = await request("/api/bookings", {
+    method: "POST",
+    headers: { "X-Telegram-Init-Data": signedTelegramInitData(token, 987654) },
+    body: { serviceId: 1, name: "Тестовый клиент", phone: "+70000000000", startsAt: date.toISOString() }
+  }, { ...env(DB), BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /занято/i);
+  assert.ok(!calls.some(call => call.sql.includes("INSERT INTO notification_outbox")));
+});
