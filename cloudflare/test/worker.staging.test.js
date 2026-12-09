@@ -119,7 +119,7 @@ test("preflight responds with 204 and no-store headers", async () => {
 
 test("current approved UI integration preview keeps booking disabled and script valid", () => {
   const html = readFileSync(new URL("../../staging/current-ui-integration-preview.html", import.meta.url), "utf8");
-  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(match => match[1]).filter(script => script.trim());
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).filter(script => script.trim());
   assert.equal(scripts.length, 1, "expected one application script");
   assert.doesNotThrow(() => new vm.Script(scripts[0]), "application JavaScript must parse");
   for (const id of ["clientPhone", "adminBookings", "adminClients", "allowedClientId"]) {
