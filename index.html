@@ -252,4 +252,40 @@ $('saveException').onclick=()=>{const date=$('exceptionDate').value,working=$('e
 $('reset').onclick=()=>{if(confirm('Сбросить все локальные изменения и вернуть исходный пример?')){state=clone(seed);chosenDate='';chosenTime='';localStorage.removeItem(KEY);renderAll()}};
 $('exceptionStart').disabled=$('exceptionEnd').disabled=true;$('exceptionMode').onchange=()=>{$('exceptionStart').disabled=$('exceptionEnd').disabled=$('exceptionMode').value!=='open'};
 $('hello').textContent='Добро пожаловать в ALICE';renderAll();
+</script>
+<script>
+/* ALICE_REMOTE_INTEGRATION_V1 */
+(()=>{
+ const API='https://alice-nails-api.cmarikovaleksandr.workers.dev';
+ let ready=false,admin=false,remoteBase=null,remoteServices=[],availability={weeklySchedule:[],exceptions:[],busy:[]},queue=Promise.resolve();
+ const headers=()=>{const h={'Content-Type':'application/json'};if(window.Telegram?.WebApp?.initData)h['X-Telegram-Init-Data']=window.Telegram.WebApp.initData;return h};
+ async function call(path,options={}){const r=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})},cache:'no-store'});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||('Ошибка сервера '+r.status));return d}
+ const fromService=s=>({id:Number(s.id),name:String(s.name),price:Number(s.price_rub),duration:Number(s.duration_minutes),active:!!s.is_active});
+ const fromOverview=o=>({services:(o.services||[]).map(fromService),weekly:(o.weeklySchedule||[]).map(x=>({day:Number(x.weekday),working:!!x.is_working,start:x.start_time||'10:00',end:x.end_time||'18:00'})),exceptions:(o.exceptions||[]).map(x=>({date:x.exception_date,working:!!x.is_working,start:x.start_time||'10:00',end:x.end_time||'18:00',note:x.note||''}))});
+ const cloneData=x=>JSON.parse(JSON.stringify(x));
+ async function refreshMonth(){const key=monthCursor.getFullYear()+'-'+String(monthCursor.getMonth()+1).padStart(2,'0');const d=await call('/api/availability?month='+key);if(d.weeklySchedule?.length!==7)throw new Error('Сервер вернул неполное расписание.');availability=d;renderCalendar();renderSlots()}
+ const oldDaySchedule=daySchedule;
+ daySchedule=function(date){if(ready){const key=dateKey(date),ex=availability.exceptions.find(x=>x.exception_date===key);if(ex)return {working:!!ex.is_working,start:ex.start_time||'10:00',end:ex.end_time||'18:00'};const wd=(date.getDay()+6)%7,x=availability.weeklySchedule.find(y=>Number(y.weekday)===wd);return x?{working:!!x.is_working,start:x.start_time||'10:00',end:x.end_time||'18:00'}:{working:false,start:'10:00',end:'18:00'}}return oldDaySchedule(date)};
+ const oldRenderClient=renderClient;
+ renderClient=function(){if(ready&&!admin){state.services=remoteServices.map(fromService);oldRenderClient();$('bookingMessage').textContent='Онлайн-запись временно отключена.';return}oldRenderClient()};
+ const oldSaveStatus=$('saveStatus');
+ async function persist(){if(!admin||!remoteBase)throw new Error('Сначала откройте кабинет мастера через Telegram.');
+  const before=cloneData(remoteBase);
+  for(const s of state.services){const p=before.services.find(x=>x.id===s.id);
+   if(!p){const d=await call('/api/admin/services',{method:'POST',body:JSON.stringify({name:s.name,priceRub:s.price,durationMinutes:s.duration})});s.id=Number(d.service.id);before.services.push(cloneData(s));renderAll()}
+   else{const patch={};if(p.name!==s.name)patch.name=s.name;if(p.price!==s.price)patch.priceRub=s.price;if(p.duration!==s.duration)patch.durationMinutes=s.duration;if(p.active!==s.active)patch.isActive=s.active;if(Object.keys(patch).length)await call('/api/admin/services/'+s.id,{method:'PATCH',body:JSON.stringify(patch)})}
+  }
+  for(const p of before.services){if(!state.services.some(x=>x.id===p.id))await call('/api/admin/services/'+p.id,{method:'DELETE'})}
+  for(let i=0;i<state.weekly.length;i++){const x=state.weekly[i],p=before.weekly[i];if(!p||x.working!==p.working||x.start!==p.start||x.end!==p.end)await call('/api/admin/weekly-schedule/'+i,{method:'PUT',body:JSON.stringify({isWorking:x.working,startTime:x.working?x.start:null,endTime:x.working?x.end:null})})}
+  for(const x of state.exceptions){const p=before.exceptions.find(y=>y.date===x.date);if(!p||x.working!==p.working||x.start!==p.start||x.end!==p.end||x.note!==p.note)await call('/api/admin/exceptions/'+x.date,{method:'PUT',body:JSON.stringify({isWorking:x.working,startTime:x.working?x.start:null,endTime:x.working?x.end:null,note:x.note||''})})}
+  for(const p of before.exceptions){if(!state.exceptions.some(x=>x.date===p.date))await call('/api/admin/exceptions/'+p.date,{method:'DELETE'})}
+  await loadAdmin();
+ }
+ save=function(){queue=queue.then(async()=>{try{$('saveStatus').textContent='Сохраняю в общей базе ALICE…';await persist()}catch(e){$('saveStatus').textContent='Не удалось сохранить: '+e.message;alert('ALICE: '+e.message)}})};
+ async function loadAdmin(){if(!window.Telegram?.WebApp?.initData)throw new Error('Откройте приложение ALICE через Telegram.');const o=await call('/api/admin/overview');state=fromOverview(o);remoteBase=cloneData(state);admin=true;ready=true;renderAll();$('saveStatus').textContent='Данные загружены из общей базы ALICE';}
+ document.querySelectorAll('[data-tab="master"]').forEach(b=>b.addEventListener('click',async()=>{try{await loadAdmin()}catch(e){document.querySelector('[data-tab="client"]').click();alert('Кабинет мастера: '+e.message)}}));
+ document.querySelectorAll('[data-tab="client"]').forEach(b=>b.addEventListener('click',()=>{admin=false;if(ready){renderClient();renderCalendar();renderSlots()}}));
+ async function init(){try{const d=await call('/api/services');remoteServices=d.services||[];ready=true;admin=false;await refreshMonth();renderAll();$('bookingMessage').textContent='Онлайн-запись временно отключена.'}catch(e){ready=false;$('bookingMessage').textContent='Не удалось загрузить данные ALICE: '+e.message}}
+ init();
+})();
 </script></body></html>
