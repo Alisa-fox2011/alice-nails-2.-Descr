@@ -1,6 +1,8 @@
 name: Validate ALICE production integration
 
 on:
+  push:
+    branches: [work/production-api-ui-integration]
   pull_request:
     branches: [main]
     paths:
