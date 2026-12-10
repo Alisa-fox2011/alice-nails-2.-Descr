@@ -6,10 +6,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: alice-staging-integration-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy-staging:
     if: github.ref == 'refs/heads/work/integrate-current-ui-staging-api'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out integration branch
         uses: actions/checkout@v4
@@ -82,7 +87,8 @@ jobs:
           if (health.ok !== true || health.service !== "alice-nails-api") throw new Error("Unexpected health response");
           const services = await get("/api/services");
           if (!Array.isArray(services.services)) throw new Error("Services response is invalid");
-          const availability = await get("/api/availability?month=2026-12");
+          const month = new Date().toISOString().slice(0, 7);
+          const availability = await get("/api/availability?month=" + month);
           if (availability.bookingEnabled !== false) throw new Error("Booking must remain disabled");
           if (!Array.isArray(availability.weeklySchedule) || !Array.isArray(availability.exceptions) || !Array.isArray(availability.busy)) {
             throw new Error("Availability response is incomplete");
