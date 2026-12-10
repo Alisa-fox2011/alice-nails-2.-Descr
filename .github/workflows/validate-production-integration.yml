@@ -37,6 +37,8 @@ jobs:
           if (scripts.length < 2) throw new Error('Expected application script and ALICE integration script');
           scripts.forEach((script, index) => writeFileSync('/tmp/alice-page-' + index + '.js', script));
           const worker = readFileSync('cloudflare/worker.js', 'utf8');
+          const config = readFileSync('cloudflare/wrangler.toml', 'utf8');
+          const deploy = readFileSync('.github/workflows/deploy-alice-api.yml', 'utf8');
           const checks = [
             ['no old preview banner', !html.includes('ТЕСТОВАЯ ВЕРСИЯ')],
             ['no image elements', !html.includes('<img')],
@@ -51,7 +53,13 @@ jobs:
             ['service deletion deactivates', worker.includes('UPDATE services SET is_active=0 WHERE id=?')],
             ['exception deletion route present', worker.includes('DELETE FROM schedule_exceptions WHERE exception_date=?')],
             ['DELETE permitted by CORS', worker.includes('PUT, PATCH, DELETE, OPTIONS')],
-            ['month validation pattern present', worker.includes('0[1-9]|1[0-2]')]
+            ['month validation pattern present', worker.includes('0[1-9]|1[0-2]')],
+            ['production Worker name is correct', config.includes('name = "alice-nails-api"')],
+            ['production D1 ID is unchanged', config.includes('database_id = "adce0514-b438-4393-9bdf-87aa26d20f1b"')],
+            ['booking stays disabled in Worker config', config.includes('BOOKING_ENABLED = "false"')],
+            ['Pages origin stays restricted', config.includes('ALLOWED_ORIGIN = "https://alisa-fox2011.github.io"')],
+            ['production deploy remains manual', deploy.includes('workflow_dispatch:')],
+            ['production deploy is restricted to main', deploy.includes("github.ref == 'refs/heads/main'")]
           ];
           for (const [name, ok] of checks) {
             console.log((ok ? 'PASS ' : 'FAIL ') + name);
