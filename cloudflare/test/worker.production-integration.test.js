@@ -62,6 +62,14 @@ test("availability rejects malformed month and timezone values", async () => {
   const badZone = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=9999"), env());
   assert.equal(badMonth.status, 400);
   assert.equal(badZone.status, 400);
+  const belowRange = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-841"), env());
+  const aboveRange = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=721"), env());
+  const minValid = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-840"), env());
+  const maxValid = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=720"), env());
+  assert.equal(belowRange.status, 400);
+  assert.equal(aboveRange.status, 400);
+  assert.equal(minValid.status, 200);
+  assert.equal(maxValid.status, 200);
 });
 
 test("master overview is unavailable until Telegram credentials are configured", async () => {
