@@ -7,6 +7,7 @@ on:
       - "staging/current-ui-integration-preview.html"
       - ".github/scripts/validate-alice-current-ui.mjs"
       - ".github/workflows/cloudflare-worker-tests.yml"
+      - ".github/workflows/deploy-alice-staging-integration.yml"
   push:
     branches:
       - "work/integrate-current-ui-staging-api"
