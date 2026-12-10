@@ -35,7 +35,7 @@ jobs:
           const html = readFileSync('index.html', 'utf8');
           const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
           if (scripts.length < 2) throw new Error('Expected application script and ALICE integration script');
-          scripts.forEach((match, index) => writeFileSync('/tmp/alice-page-' + index + '.js', match[1]));
+          scripts.forEach((script, index) => writeFileSync('/tmp/alice-page-' + index + '.js', script));
           const checks = [
             ['no old preview banner', !html.includes('ТЕСТОВАЯ ВЕРСИЯ')],
             ['no image elements', !/<img\\b/i.test(html)],
