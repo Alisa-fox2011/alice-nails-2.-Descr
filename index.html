@@ -260,12 +260,14 @@ $('hello').textContent='Добро пожаловать в ALICE';renderAll();
  let ready=false,admin=false,remoteBase=null,remoteServices=[],availability={weeklySchedule:[],exceptions:[],busy:[]},queue=Promise.resolve();
  const headers=()=>{const h={'Content-Type':'application/json'};if(window.Telegram?.WebApp?.initData)h['X-Telegram-Init-Data']=window.Telegram.WebApp.initData;return h};
  async function call(path,options={}){const r=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})},cache:'no-store'});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||('Ошибка сервера '+r.status));return d}
- const fromService=s=>({id:Number(s.id),name:String(s.name),price:Number(s.price_rub),duration:Number(s.duration_minutes),active:!!s.is_active});
+ const fromService=s=>({id:Number(s.id),name:String(s.name),price:Number(s.price_rub),duration:Number(s.duration_minutes),active:s.is_active===undefined?true:!!s.is_active});
  const fromOverview=o=>({services:(o.services||[]).map(fromService),weekly:(o.weeklySchedule||[]).map(x=>({day:Number(x.weekday),working:!!x.is_working,start:x.start_time||'10:00',end:x.end_time||'18:00'})),exceptions:(o.exceptions||[]).map(x=>({date:x.exception_date,working:!!x.is_working,start:x.start_time||'10:00',end:x.end_time||'18:00',note:x.note||''}))});
  const cloneData=x=>JSON.parse(JSON.stringify(x));
  async function refreshMonth(){const key=monthCursor.getFullYear()+'-'+String(monthCursor.getMonth()+1).padStart(2,'0');const d=await call('/api/availability?month='+key);if(d.weeklySchedule?.length!==7)throw new Error('Сервер вернул неполное расписание.');availability=d;renderCalendar();renderSlots()}
  const oldDaySchedule=daySchedule;
  daySchedule=function(date){if(ready){const key=dateKey(date),ex=availability.exceptions.find(x=>x.exception_date===key);if(ex)return {working:!!ex.is_working,start:ex.start_time||'10:00',end:ex.end_time||'18:00'};const wd=(date.getDay()+6)%7,x=availability.weeklySchedule.find(y=>Number(y.weekday)===wd);return x?{working:!!x.is_working,start:x.start_time||'10:00',end:x.end_time||'18:00'}:{working:false,start:'10:00',end:'18:00'}}return oldDaySchedule(date)};
+ const baseRenderSlots=renderSlots;
+ renderSlots=function(){baseRenderSlots();if(!ready||!chosenDate)return;const service=state.services.find(x=>x.id===Number($('bookService').value)),duration=(service?.duration||60)*60000,busy=(availability.busy||[]).map(x=>[Date.parse(x.starts_at),Date.parse(x.ends_at)]),now=Date.now();document.querySelectorAll('#slots .slot').forEach(b=>{const parts=chosenDate.split('-').map(Number),[hh,mm]=b.textContent.split(':').map(Number),start=Date.UTC(parts[0],parts[1]-1,parts[2],hh+3,mm),end=start+duration;if(start<=now||busy.some(([a,z])=>start<z&&end>a)){b.disabled=true;b.title=start<=now?'Это время уже прошло':'Это время уже занято';b.style.opacity='.35';if(chosenTime===b.textContent)chosenTime=''}});};
  const oldRenderClient=renderClient;
  renderClient=function(){if(ready&&!admin){state.services=remoteServices.map(fromService);oldRenderClient();$('bookingMessage').textContent='Онлайн-запись временно отключена.';return}oldRenderClient()};
  const oldSaveStatus=$('saveStatus');
@@ -286,6 +288,8 @@ $('hello').textContent='Добро пожаловать в ALICE';renderAll();
  document.querySelectorAll('[data-tab="master"]').forEach(b=>b.addEventListener('click',async()=>{try{await loadAdmin()}catch(e){document.querySelector('[data-tab="client"]').click();alert('Кабинет мастера: '+e.message)}}));
  document.querySelectorAll('[data-tab="client"]').forEach(b=>b.addEventListener('click',()=>{admin=false;if(ready){renderClient();renderCalendar();renderSlots()}}));
  async function init(){try{const d=await call('/api/services');remoteServices=d.services||[];ready=true;admin=false;await refreshMonth();renderAll();$('bookingMessage').textContent='Онлайн-запись временно отключена.'}catch(e){ready=false;$('bookingMessage').textContent='Не удалось загрузить данные ALICE: '+e.message}}
+ $('prev').addEventListener('click',()=>refreshMonth().catch(e=>{$('bookingMessage').textContent='Не удалось обновить расписание: '+e.message}));
+ $('next').addEventListener('click',()=>refreshMonth().catch(e=>{$('bookingMessage').textContent='Не удалось обновить расписание: '+e.message}));
  init();
 })();
 </script></body></html>
