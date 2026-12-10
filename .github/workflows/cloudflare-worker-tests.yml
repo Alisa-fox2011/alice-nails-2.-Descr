@@ -1,0 +1,40 @@
+name: Cloudflare Worker tests
+
+on:
+  pull_request:
+    paths:
+      - "cloudflare/**"
+      - "staging/current-ui-integration-preview.html"
+      - ".github/scripts/validate-alice-current-ui.mjs"
+      - ".github/workflows/cloudflare-worker-tests.yml"
+      - ".github/workflows/deploy-alice-staging-integration.yml"
+  push:
+    branches:
+      - "work/integrate-current-ui-staging-api"
+    paths:
+      - "cloudflare/**"
+      - "staging/current-ui-integration-preview.html"
+      - ".github/scripts/validate-alice-current-ui.mjs"
+      - ".github/workflows/cloudflare-worker-tests.yml"
+      - ".github/workflows/deploy-alice-staging-integration.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  staging-worker-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate current visual UI integration preview
+        run: node .github/scripts/validate-alice-current-ui.mjs
+      - name: Validate staging D1 schema with local SQLite
+        working-directory: cloudflare
+        run: npx --yes wrangler@4 d1 execute alice-nails-staging-db --local --file=./schema.sql --config=./wrangler.staging.toml
+      - name: Run isolated staging Worker tests
+        run: node --experimental-default-type=module --test cloudflare/test/worker.staging.test.js

@@ -33,3 +33,21 @@ CREATE TABLE IF NOT EXISTS allowed_clients (
  is_allowed INTEGER NOT NULL DEFAULT 1 CHECK(is_allowed IN(0,1)),
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Durable Telegram notification queue. Booking creation and queue insertion
+-- are committed together; the scheduled Worker retries temporary delivery failures.
+CREATE TABLE IF NOT EXISTS notification_outbox (
+ id TEXT PRIMARY KEY,
+ booking_id TEXT NOT NULL UNIQUE REFERENCES bookings(id),
+ recipient_telegram_id TEXT NOT NULL,
+ message_text TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','sending','sent','dead')),
+ attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts>=0),
+ next_attempt_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ locked_until TEXT,
+ last_error TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS notification_outbox_due_idx
+ ON notification_outbox(status,next_attempt_at,locked_until);
