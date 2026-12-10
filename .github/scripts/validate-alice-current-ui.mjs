@@ -31,4 +31,14 @@ assert.ok(html.includes("Повторное сохранение отключе�
 assert.ok(html.includes("--bg:#f3f8f8"), "approved current color palette is missing");
 assert.ok(html.includes("--rose:#078c91"), "approved turquoise accent is missing");
 
+
+const deployWorkflow = readFileSync(".github/workflows/deploy-alice-staging-integration.yml", "utf8");
+assert.ok(deployWorkflow.includes("workflow_dispatch:"), "staging deploy must require manual dispatch");
+assert.ok(deployWorkflow.includes("github.ref == 'refs/heads/work/integrate-current-ui-staging-api'"), "staging deploy must be branch-restricted");
+assert.ok(deployWorkflow.includes('database_id = "1bbf3db9-1b3e-4df1-a5c9-7f0fa5308fe5"'), "staging D1 ID must be pinned in the staging config");
+assert.ok(deployWorkflow.includes('BOOKING_ENABLED = "false"'), "staging deployment must keep booking disabled");
+assert.ok(deployWorkflow.includes("alice-nails-staging-db"), "staging deployment must target the staging database name");
+assert.ok(!deployWorkflow.includes("adce0514-b438-4393-9bdf-87aa26d20f1b"), "production D1 ID must not appear in the deploy workflow");
+assert.ok(!deployWorkflow.includes("alice-nails-api.cmarikovaleksandr.workers.dev"), "production Worker URL must not appear in the deploy workflow");
+
 console.log("Current UI integration preview: syntax and safety checks passed");
