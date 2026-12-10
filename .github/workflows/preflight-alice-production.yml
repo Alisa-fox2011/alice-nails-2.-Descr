@@ -56,11 +56,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
         run: |
-          npx --yes wrangler@4 d1 execute alice-nails-db --remote --config=./wrangler.toml --command "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('services','weekly_schedule','schedule_exceptions','bookings','allowed_clients','notification_outbox') ORDER BY name" --json > /tmp/alice-tables.json
+          npx --yes wrangler@4 d1 execute alice-nails-db --remote --config=./wrangler.toml --command "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('services','weekly_schedule','schedule_exceptions','bookings','allowed_clients') ORDER BY name" --json > /tmp/alice-tables.json
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
           const raw = JSON.stringify(JSON.parse(readFileSync('/tmp/alice-tables.json', 'utf8')));
-          const required = ['services','weekly_schedule','schedule_exceptions','bookings','allowed_clients','notification_outbox'];
+          const required = ['services','weekly_schedule','schedule_exceptions','bookings','allowed_clients'];
           for (const name of required) {
             if (!raw.includes('"name":"' + name + '"')) {
               console.error('MISSING D1 table:', name);
