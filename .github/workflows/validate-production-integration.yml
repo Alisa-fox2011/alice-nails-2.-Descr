@@ -39,6 +39,7 @@ jobs:
           const worker = readFileSync('cloudflare/worker.js', 'utf8');
           const config = readFileSync('cloudflare/wrangler.toml', 'utf8');
           const deploy = readFileSync('.github/workflows/deploy-alice-api.yml', 'utf8');
+          const preflight = readFileSync('.github/workflows/preflight-alice-production.yml', 'utf8');
           const checks = [
             ['no old preview banner', !html.includes('ТЕСТОВАЯ ВЕРСИЯ')],
             ['no image elements', !html.includes('<img')],
@@ -59,7 +60,12 @@ jobs:
             ['booking stays disabled in Worker config', config.includes('BOOKING_ENABLED = "false"')],
             ['Pages origin stays restricted', config.includes('ALLOWED_ORIGIN = "https://alisa-fox2011.github.io"')],
             ['production deploy remains manual', deploy.includes('workflow_dispatch:')],
-            ['production deploy is restricted to main', deploy.includes("github.ref == 'refs/heads/main'")]
+            ['production deploy is restricted to main', deploy.includes("github.ref == 'refs/heads/main'")],
+            ['preflight is manual only', preflight.includes('workflow_dispatch:') && !preflight.includes('pull_request:')],
+            ['preflight restricted to main', preflight.includes("github.ref == 'refs/heads/main'")],
+            ['preflight checks secret names only', preflight.includes('wrangler@4 secret list') && !preflight.includes('secret put')],
+            ['preflight D1 check is SELECT only', preflight.includes('SELECT name FROM sqlite_master') && !preflight.includes('schema.sql')],
+            ['preflight contains no Worker deployment', !preflight.includes('wrangler@4 deploy')]
           ];
           for (const [name, ok] of checks) {
             console.log((ok ? 'PASS ' : 'FAIL ') + name);
