@@ -423,3 +423,57 @@ test("booking collision is rejected and the atomic outbox insert affects zero ro
   assert.equal(outboxInsert.values[3], bookingInsert.values[0], "outbox row must reference only the booking inserted by the first statement");
   assert.equal(outboxInsert.values[3], bookingInsert.values[0]);
 });
+
+
+test("admin API rejects an impossible calendar date before writing to D1", async () => {
+  const DB = makeDb();
+  const token = "test-bot-token";
+  const response = await request("/api/admin/exceptions/2026-02-31", {
+    method: "PUT",
+    headers: { "X-Telegram-Init-Data": signedTelegramInitData(token, 123456) },
+    body: { isWorking: false, startTime: null, endTime: null, note: "Проверка" }
+  }, { ...env(DB), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 400);
+  assert.equal(DB.calls.length, 0);
+});
+
+test("admin API rejects invalid service duration before inserting", async () => {
+  const DB = makeDb();
+  const token = "test-bot-token";
+  const response = await request("/api/admin/services", {
+    method: "POST",
+    headers: { "X-Telegram-Init-Data": signedTelegramInitData(token, 123456) },
+    body: { name: "Маникюр", priceRub: 1000, durationMinutes: 5 }
+  }, { ...env(DB), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 400);
+  assert.equal(DB.calls.length, 0);
+});
+
+test("admin cannot delete a service that is referenced by an existing booking", async () => {
+  const calls = [];
+  const DB = {
+    calls,
+    prepare(sql) {
+      const call = { sql, values: [] };
+      calls.push(call);
+      const statement = {
+        bind(...values) { call.values = values; return statement; },
+        async first() {
+          if (sql.includes("SELECT 1 FROM bookings WHERE service_id=?")) return { 1: 1 };
+          return null;
+        },
+        async all() { return { results: [] }; },
+        async run() { return { success: true }; }
+      };
+      return statement;
+    }
+  };
+  const token = "test-bot-token";
+  const response = await request("/api/admin/services/7", {
+    method: "DELETE",
+    headers: { "X-Telegram-Init-Data": signedTelegramInitData(token, 123456) }
+  }, { ...env(DB), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456" });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /Нельзя удалить услугу/i);
+  assert.equal(calls.some(call => call.sql.startsWith("DELETE FROM services")), false);
+});
