@@ -23,6 +23,11 @@ assert.ok(html.includes("Это время уже прошло"), "past booking 
 assert.ok(html.includes("Это время уже занято"), "busy booking slots must be disabled");
 assert.ok(!html.includes("alice-nails-api.cmarikovaleksandr.workers.dev"), "production API URL must not be present");
 assert.ok(!html.includes('id="reset"'), "local-only reset must not be shown in connected admin UI");
+assert.ok(html.includes("if(!tg?.initData)throw new Error('Откройте кабинет мастера из Telegram.')"), "master admin must require Telegram initData");
+assert.ok(html.includes("remoteSnapshot=null;remoteReady=false;remoteAdmin=false"), "admin saving must fail closed if server state cannot be reloaded");
+assert.ok(html.includes("незавершённые правки могли не сохраниться"), "partial admin saves must be clearly disclosed");
+assert.ok(html.includes("Повторное сохранение отключено до успешной повторной загрузки"), "saving must remain blocked until remote state is verified");
+
 assert.ok(html.includes("--bg:#f3f8f8"), "approved current color palette is missing");
 assert.ok(html.includes("--rose:#078c91"), "approved turquoise accent is missing");
 
