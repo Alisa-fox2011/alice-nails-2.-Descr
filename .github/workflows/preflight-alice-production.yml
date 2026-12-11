@@ -108,3 +108,17 @@ jobs:
           }
           console.log('PASS availability endpoint; booking remains disabled');
           NODE
+
+      - name: Verify production CORS allows only the ALICE Pages origin
+        env:
+          API_BASE: "https://alice-nails-api.cmarikovaleksandr.workers.dev"
+          ALLOWED_ORIGIN: "https://alisa-fox2011.github.io"
+        run: |
+          curl --silent --show-error -D /tmp/alice-cors-allowed.headers -o /dev/null -H "Origin: $ALLOWED_ORIGIN" "$API_BASE/api/health"
+          grep -Fqi "access-control-allow-origin: $ALLOWED_ORIGIN" /tmp/alice-cors-allowed.headers
+          curl --silent --show-error -D /tmp/alice-cors-denied.headers -o /dev/null -H "Origin: https://untrusted.example" "$API_BASE/api/health"
+          if grep -Fqi "access-control-allow-origin:" /tmp/alice-cors-denied.headers; then
+            echo "Unexpected CORS permission for an unapproved origin"
+            exit 1
+          fi
+          echo "PASS production CORS allows only the ALICE Pages origin"
