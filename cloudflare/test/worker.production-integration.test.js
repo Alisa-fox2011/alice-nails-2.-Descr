@@ -21,6 +21,14 @@ function fakeDb() {
         async first() {
           observedQueries.push({ sql, args: this.args || [] });
           if (sql.includes("INSERT INTO allowed_clients")) return null;
+          if (sql.includes("UPDATE allowed_clients SET is_allowed")) {
+            return {
+              telegram_user_id: this.args?.[1],
+              client_name: "Тестовый клиент",
+              is_allowed: this.args?.[0],
+              created_at: "2026-12-11"
+            };
+          }
           return null;
         },
         async all() {
@@ -235,4 +243,27 @@ test("adding an existing client never re-enables access", async () => {
   assert.ok(query);
   assert.match(query.sql, /ON CONFLICT\(telegram_user_id\) DO NOTHING/);
   assert.doesNotMatch(query.sql, /DO UPDATE/);
+});
+
+test("changing a client's access requires the explicit authenticated PATCH route", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/clients/987654321", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 123456789)
+    },
+    body: JSON.stringify({ isAllowed: false })
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.client.is_allowed, 0);
+  const query = observedQueries.find(q => q.sql.includes("UPDATE allowed_clients SET is_allowed"));
+  assert.deepEqual(query.args, [0, "987654321"]);
 });
