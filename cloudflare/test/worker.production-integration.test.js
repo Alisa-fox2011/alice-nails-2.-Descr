@@ -1,0 +1,289 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import worker from "../worker.js";
+
+const observedQueries = [];
+
+function fakeDb() {
+  const weekly = Array.from({ length: 7 }, (_, weekday) => ({
+    weekday, is_working: weekday < 5 ? 1 : 0,
+    start_time: weekday < 5 ? "10:00" : null,
+    end_time: weekday < 5 ? "18:00" : null
+  }));
+  return {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          this.args = args;
+          return this;
+        },
+        async first() {
+          observedQueries.push({ sql, args: this.args || [] });
+          if (sql.includes("INSERT INTO allowed_clients")) return null;
+          if (sql.includes("UPDATE allowed_clients SET is_allowed")) {
+            return {
+              telegram_user_id: this.args?.[1],
+              client_name: "Тестовый клиент",
+              is_allowed: this.args?.[0],
+              created_at: "2026-12-11"
+            };
+          }
+          return null;
+        },
+        async all() {
+          observedQueries.push({ sql, args: this.args || [] });
+          if (sql.includes("FROM services WHERE is_active=1")) {
+            return { results: [{ id: 1, name: "Маникюр", price_rub: 1200, duration_minutes: 90 }] };
+          }
+          if (sql.includes("FROM weekly_schedule")) return { results: weekly };
+          if (sql.includes("exception_date>=date('now')")) return { results: Array.from({ length: 120 }, (_, i) => ({ exception_date: "2027-01-" + String((i % 28) + 1).padStart(2, "0"), is_working: 0, start_time: null, end_time: null, note: "" })) };
+          if (sql.includes("FROM schedule_exceptions")) return { results: [] };
+          if (sql.includes("FROM allowed_clients")) return { results: [{ telegram_user_id: "987654321", client_name: "Тестовый клиент", is_allowed: 1, created_at: "2026-12-11" }] };
+          if (sql.includes("FROM bookings")) return { results: [] };
+          return { results: [] };
+        }
+      };
+    }
+  };
+}
+const env = () => ({ DB: fakeDb(), BOOKING_ENABLED: "false", ALLOWED_ORIGIN: "https://alisa-fox2011.github.io" });
+
+function signedInitData(token, userId, authDate = Math.floor(Date.now() / 1000)) {
+  const params = new URLSearchParams({
+    auth_date: String(authDate),
+    signature: "test-ed25519-signature",
+    user: JSON.stringify({ id: userId, first_name: "ALICE test" })
+  });
+  const check = [...params.entries()]
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([key, value]) => key + "=" + value)
+    .join("\n");
+  const secret = createHmac("sha256", token).update("WebAppData").digest();
+  const hash = createHmac("sha256", secret).update(check).digest("hex");
+  params.set("hash", hash);
+  return params.toString();
+}
+
+test("health endpoint responds and applies the configured origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/health", {
+    headers: { Origin: "https://alisa-fox2011.github.io" }
+  }), env());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://alisa-fox2011.github.io");
+  assert.deepEqual(await response.json(), { ok: true, service: "alice-nails-api" });
+});
+
+test("CORS does not grant browser access to an unapproved origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/health", {
+    headers: { Origin: "https://untrusted.example" }
+  }), env());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});
+
+test("CORS preflight does not reflect an unapproved origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://untrusted.example",
+      "Access-Control-Request-Method": "GET"
+    }
+  }), env());
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});
+
+test("public services expose only active service data", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/services"), env());
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.services[0].name, "Маникюр");
+  assert.equal(data.services[0].price_rub, 1200);
+});
+
+test("availability returns schedule and keeps booking disabled", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-180"), env());
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.bookingEnabled, false);
+  assert.equal(data.weeklySchedule.length, 7);
+  assert.deepEqual(data.exceptions, []);
+  assert.deepEqual(data.busy, []);
+});
+
+test("availability booking lookup uses timezone-independent padded UTC month bounds", async () => {
+  observedQueries.length = 0;
+  const winter = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=-60"), env());
+  assert.equal(winter.status, 200);
+  const winterBounds = observedQueries.find(q => q.sql.includes("FROM bookings")).args;
+  observedQueries.length = 0;
+  const otherZone = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=300"), env());
+  assert.equal(otherZone.status, 200);
+  const otherBounds = observedQueries.find(q => q.sql.includes("FROM bookings")).args;
+  assert.deepEqual(winterBounds, ["2027-04-01T14:00:00.000Z", "2027-02-28T10:00:00.000Z"]);
+  assert.deepEqual(otherBounds, winterBounds);
+});
+
+test("availability rejects malformed month and timezone values", async () => {
+  const badMonth = await worker.fetch(new Request("https://api.example/api/availability?month=2026-13&tzOffset=-180"), env());
+  const badZone = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=9999"), env());
+  assert.equal(badMonth.status, 400);
+  assert.equal(badZone.status, 400);
+  const belowRange = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-841"), env());
+  const aboveRange = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=721"), env());
+  const minValid = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-840"), env());
+  const maxValid = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=720"), env());
+  assert.equal(belowRange.status, 400);
+  assert.equal(aboveRange.status, 400);
+  assert.equal(minValid.status, 200);
+  assert.equal(maxValid.status, 200);
+});
+
+test("master overview is unavailable until Telegram credentials are configured", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview"), env());
+  assert.equal(response.status, 503);
+});
+
+test("master authentication validates Telegram HMAC including the signature field", async () => {
+  const token = "test-alice-bot-token";
+  const initData = signedInitData(token, 123456789);
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": initData }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+});
+
+test("master authentication rejects tampered and expired Telegram initData", async () => {
+  const token = "test-alice-bot-token";
+  const tampered = new URLSearchParams(signedInitData(token, 123456789));
+  tampered.set("user", JSON.stringify({ id: 987654321, first_name: "Tampered" }));
+  const credentials = {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  };
+  const invalid = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": tampered.toString() }
+  }), credentials);
+  assert.equal(invalid.status, 401);
+
+  const expired = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 123456789, Math.floor(Date.now() / 1000) - 90000) }
+  }), credentials);
+  assert.equal(expired.status, 401);
+});
+
+test("master authentication accepts an explicitly configured second administrator", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    ADMIN_TELEGRAM_USER_IDS: "987654321, 1122334455",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+});
+
+test("master authentication rejects an account absent from the administrator allowlist", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 555555555) }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    ADMIN_TELEGRAM_USER_IDS: "987654321, 1122334455",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 403);
+});
+
+test("master overview returns all future exceptions and the client access list", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 123456789) }
+  }), {
+    ...env(), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.exceptions.length, 120);
+  assert.equal(data.clients[0].telegram_user_id, "987654321");
+});
+
+test("master authentication rejects a different Telegram account", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 403);
+});
+
+test("booking endpoint remains closed even for a POST request", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/bookings", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({})
+  }), env());
+  assert.equal(response.status, 423);
+});
+
+test("adding an existing client never re-enables access", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/clients", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 123456789)
+    },
+    body: JSON.stringify({ telegramUserId: "987654321", clientName: "Повторный клиент" })
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 409);
+  const query = observedQueries.find(q => q.sql.includes("INSERT INTO allowed_clients"));
+  assert.ok(query);
+  assert.match(query.sql, /ON CONFLICT\(telegram_user_id\) DO NOTHING/);
+  assert.doesNotMatch(query.sql, /DO UPDATE/);
+});
+
+test("changing a client's access requires the explicit authenticated PATCH route", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/clients/987654321", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 123456789)
+    },
+    body: JSON.stringify({ isAllowed: false })
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.client.is_allowed, 0);
+  const query = observedQueries.find(q => q.sql.includes("UPDATE allowed_clients SET is_allowed"));
+  assert.deepEqual(query.args, [0, "987654321"]);
+});

@@ -1,9 +1,6 @@
-name: Publish ALICE site from main
+name: Publish ALICE site manually after API preflight
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
@@ -29,16 +26,13 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
-      - name: Verify source files and staging safety
+      - name: Verify production source only
         shell: bash
         run: |
           set -euo pipefail
           test -f index.html
-          test -f staging/index.html
-          grep -q 'alice-nails-api-staging.cmarikovaleksandr.workers.dev' staging/index.html
-          ! grep -q 'alice-nails-api.cmarikovaleksandr.workers.dev' staging/index.html
-          grep -q 'bookingEnabled=false;' staging/index.html
-          grep -q 'ТЕСТОВЫЙ СТЕНД ALICE' staging/index.html
+          test -f _config.yml
+          grep -Fq '  - staging' _config.yml
 
       - name: Build site with GitHub Pages Jekyll
         uses: actions/jekyll-build-pages@v1
@@ -46,14 +40,12 @@ jobs:
           source: .
           destination: ./_site
 
-      - name: Verify both published entry points
+      - name: Verify production entry point only
         shell: bash
         run: |
           set -euo pipefail
           test -s _site/index.html
-          test -s _site/staging/index.html
-          grep -q 'alice-nails-api-staging.cmarikovaleksandr.workers.dev' _site/staging/index.html
-          grep -q 'bookingEnabled=false;' _site/staging/index.html
+          test ! -e _site/staging/index.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -62,7 +54,7 @@ jobs:
 
   deploy:
     name: Deploy main to GitHub Pages
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
     environment:
