@@ -4,7 +4,7 @@ on:
   push:
     branches: [work/production-api-ui-integration]
   pull_request:
-    branches: [main]
+    branches: [main, work/production-api-ui-integration]
     paths:
       - "index.html"
       - "cloudflare/worker.js"
@@ -43,6 +43,7 @@ jobs:
           const checks = [
             ['no old preview banner', !html.includes('ТЕСТОВАЯ ВЕРСИЯ')],
             ['no image elements', !html.includes('<img')],
+            ['global frameless button reset retained', html.includes('html body button,') && html.includes('border:0!important; border-width:0!important;')],
             ['production API configured', html.includes('https://alice-nails-api.cmarikovaleksandr.workers.dev')],
             ['booking remains disabled in client', html.includes('Онлайн-запись временно отключена.')],
             ['Telegram admin authentication sent', html.includes('X-Telegram-Init-Data')],
