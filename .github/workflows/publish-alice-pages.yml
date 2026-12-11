@@ -42,7 +42,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf _site/staging
+          if [ -e _site/staging ]; then
+            chmod -R u+rwX _site/staging
+            rm -rf -- _site/staging
+          fi
 
       - name: Verify production entry point only
         shell: bash
