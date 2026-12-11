@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import worker from "../worker.js";
 
+const observedQueries = [];
+
 function fakeDb() {
   const weekly = Array.from({ length: 7 }, (_, weekday) => ({
     weekday, is_working: weekday < 5 ? 1 : 0,
@@ -17,6 +19,7 @@ function fakeDb() {
           return this;
         },
         async all() {
+          observedQueries.push({ sql, args: this.args || [] });
           if (sql.includes("FROM services WHERE is_active=1")) {
             return { results: [{ id: 1, name: "Маникюр", price_rub: 1200, duration_minutes: 90 }] };
           }
@@ -74,6 +77,19 @@ test("availability returns schedule and keeps booking disabled", async () => {
   assert.equal(data.weeklySchedule.length, 7);
   assert.deepEqual(data.exceptions, []);
   assert.deepEqual(data.busy, []);
+});
+
+test("availability booking lookup uses timezone-independent padded UTC month bounds", async () => {
+  observedQueries.length = 0;
+  const winter = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=-60"), env());
+  assert.equal(winter.status, 200);
+  const winterBounds = observedQueries.find(q => q.sql.includes("FROM bookings")).args;
+  observedQueries.length = 0;
+  const otherZone = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=300"), env());
+  assert.equal(otherZone.status, 200);
+  const otherBounds = observedQueries.find(q => q.sql.includes("FROM bookings")).args;
+  assert.deepEqual(winterBounds, ["2027-04-01T14:00:00.000Z", "2027-02-28T10:00:00.000Z"]);
+  assert.deepEqual(otherBounds, winterBounds);
 });
 
 test("availability rejects malformed month and timezone values", async () => {
