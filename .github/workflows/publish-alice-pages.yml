@@ -31,6 +31,8 @@ jobs:
         run: |
           set -euo pipefail
           test -f index.html
+          test -f _config.yml
+          grep -Fq '  - staging' _config.yml
 
       - name: Build site with GitHub Pages Jekyll
         uses: actions/jekyll-build-pages@v1
@@ -38,89 +40,6 @@ jobs:
           source: .
           destination: ./_site
 
-      - name: Verify obsolete staging preview is excluded by Jekyll
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f _config.yml
-          grep -Fq '  - staging' _config.yml
-
-      - name: Verify production entry point only
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s _site/index.html
-          test ! -e _site/staging/index.html
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./_site
-
-  deploy:
-    name: Deploy main to GitHub Pages
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: validate
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
- _config.yml
-      - name: Verify production entry point only
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s _site/index.html
-          test ! -e _site/staging/index.html
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./_site
-
-  deploy:
-    name: Deploy main to GitHub Pages
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: validate
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-
-
-      - name: Verify production entry point only
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s _site/index.html
-          test ! -e _site/staging/index.html
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./_site
-
-  deploy:
-    name: Deploy main to GitHub Pages
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: validate
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
- _config.yml
       - name: Verify production entry point only
         shell: bash
         run: |
