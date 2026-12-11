@@ -129,6 +129,34 @@ test("master authentication rejects tampered and expired Telegram initData", asy
   assert.equal(expired.status, 401);
 });
 
+test("master authentication accepts an explicitly configured second administrator", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    ADMIN_TELEGRAM_USER_IDS: "987654321, 1122334455",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+});
+
+test("master authentication rejects an account absent from the administrator allowlist", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 555555555) }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    ADMIN_TELEGRAM_USER_IDS: "987654321, 1122334455",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 403);
+});
+
 test("master authentication rejects a different Telegram account", async () => {
   const token = "test-alice-bot-token";
   const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
