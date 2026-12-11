@@ -41,7 +41,7 @@ function signedInitData(token, userId, authDate = Math.floor(Date.now() / 1000))
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([key, value]) => key + "=" + value)
     .join("\\n");
-  const secret = createHmac("sha256", "WebAppData").update(token).digest();
+  const secret = createHmac("sha256", token).update("WebAppData").digest();
   const hash = createHmac("sha256", secret).update(check).digest("hex");
   params.set("hash", hash);
   return params.toString();
