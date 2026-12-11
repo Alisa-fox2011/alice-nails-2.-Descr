@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f _config.yml
-          grep -Eq '^[[:space:]]*-[[:space:]]*staging[[:space:]]*
+          grep -Fq '  - staging' _config.yml
         shell: bash
         run: |
           set -euo pipefail
