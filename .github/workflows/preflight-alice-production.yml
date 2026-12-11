@@ -91,3 +91,20 @@ jobs:
           if (!Array.isArray(data.services)) throw new Error('Production services response is invalid');
           console.log('PASS production services endpoint; active service count:', data.services.length);
           NODE
+
+      - name: Verify availability endpoint and booking remain disabled
+        env:
+          API_BASE: "https://alice-nails-api.cmarikovaleksandr.workers.dev"
+        run: |
+          curl --fail --silent --show-error "$API_BASE/api/availability?month=$(date -u +%Y-%m)&tzOffset=0" -o /tmp/alice-availability.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const data = JSON.parse(readFileSync('/tmp/alice-availability.json', 'utf8'));
+          if (data.bookingEnabled !== false) {
+            throw new Error('Production booking flag is not disabled; stop rollout');
+          }
+          if (!Array.isArray(data.weeklySchedule) || data.weeklySchedule.length !== 7) {
+            throw new Error('Production weekly schedule is incomplete');
+          }
+          console.log('PASS availability endpoint; booking remains disabled');
+          NODE
