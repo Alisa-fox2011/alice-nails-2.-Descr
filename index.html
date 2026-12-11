@@ -284,9 +284,10 @@ $('hello').textContent='Добро пожаловать в ALICE';renderAll();
   for(const client of state.clients){const p=before.clients.find(x=>x.telegramUserId===client.telegramUserId);if(!p){const d=await call('/api/admin/clients',{method:'POST',body:JSON.stringify({telegramUserId:client.telegramUserId,clientName:client.clientName})});before.clients.push({telegramUserId:String(d.client.telegram_user_id),clientName:d.client.client_name||'',isAllowed:!!d.client.is_allowed})}else if(p.isAllowed!==client.isAllowed){await call('/api/admin/clients/'+client.telegramUserId,{method:'PATCH',body:JSON.stringify({isAllowed:client.isAllowed})})}}
   remoteBase=cloneData(state);
   remoteServices=state.services.map(s=>({id:s.id,name:s.name,price_rub:s.price,duration_minutes:s.duration,is_active:s.active}));
-  try{await refreshMonth()}catch(e){$('saveStatus').textContent='Данные сохранены, но календарь не обновился: '+e.message}
+  let calendarError=null;
+  try{await refreshMonth()}catch(e){calendarError=e}
   renderAll();
-  $('saveStatus').textContent='Все изменения сохранены в общей базе ALICE';
+  $('saveStatus').textContent=calendarError?'Данные сохранены, но календарь не обновился: '+calendarError.message:'Все изменения сохранены в общей базе ALICE';
  }
  let saveLocked=false;
  save=function(){if(saveLocked)return;saveLocked=true;const controls=[...document.querySelectorAll('#masterView input, #masterView button, #masterView select, #masterView textarea')];controls.forEach(x=>{x.dataset.aliceWasDisabled=x.disabled?'1':'0';x.disabled=true});$('saveStatus').textContent='Сохраняю в общей базе ALICE…';queue=queue.then(async()=>{try{await persist()}catch(e){remoteBase=null;$('saveStatus').textContent='Сохранение прервано. Проверяю, что успело попасть на сервер…';try{await loadAdmin();$('saveStatus').textContent='Сохранение прервано: '+e.message+' Данные перечитаны с сервера. Несохранённые изменения отменены.'}catch(reloadError){$('saveStatus').textContent='Сохранение прервано: '+e.message+' Связь с сервером потеряна. Не повторяйте изменения до обновления данных с сервера.'}alert('ALICE: '+e.message+'\\nПроверьте данные на сервере перед повторным изменением.')}finally{saveLocked=false;const current=[...document.querySelectorAll('#masterView input, #masterView button, #masterView select, #masterView textarea')];if(current.some(x=>x.disabled)){current.forEach(x=>{if(x.dataset.aliceWasDisabled!==undefined){x.disabled=x.dataset.aliceWasDisabled==='1';delete x.dataset.aliceWasDisabled}})}}})};
