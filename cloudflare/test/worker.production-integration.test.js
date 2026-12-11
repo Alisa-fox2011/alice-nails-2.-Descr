@@ -18,6 +18,11 @@ function fakeDb() {
           this.args = args;
           return this;
         },
+        async first() {
+          observedQueries.push({ sql, args: this.args || [] });
+          if (sql.includes("INSERT INTO allowed_clients")) return null;
+          return null;
+        },
         async all() {
           observedQueries.push({ sql, args: this.args || [] });
           if (sql.includes("FROM services WHERE is_active=1")) {
@@ -207,4 +212,27 @@ test("booking endpoint remains closed even for a POST request", async () => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({})
   }), env());
   assert.equal(response.status, 423);
+});
+
+test("adding an existing client never re-enables access", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/clients", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 123456789)
+    },
+    body: JSON.stringify({ telegramUserId: "987654321", clientName: "Повторный клиент" })
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 409);
+  const query = observedQueries.find(q => q.sql.includes("INSERT INTO allowed_clients"));
+  assert.ok(query);
+  assert.match(query.sql, /ON CONFLICT\(telegram_user_id\) DO NOTHING/);
+  assert.doesNotMatch(query.sql, /DO UPDATE/);
 });
