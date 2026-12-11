@@ -59,7 +59,7 @@ jobs:
 
   deploy:
     name: Deploy main to GitHub Pages
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
     environment:
