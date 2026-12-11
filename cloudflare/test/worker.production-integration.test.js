@@ -74,6 +74,26 @@ test("health endpoint responds and applies the configured origin", async () => {
   assert.deepEqual(await response.json(), { ok: true, service: "alice-nails-api" });
 });
 
+test("CORS does not grant browser access to an unapproved origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/health", {
+    headers: { Origin: "https://untrusted.example" }
+  }), env());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});
+
+test("CORS preflight does not reflect an unapproved origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://untrusted.example",
+      "Access-Control-Request-Method": "GET"
+    }
+  }), env());
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});
+
 test("public services expose only active service data", async () => {
   const response = await worker.fetch(new Request("https://api.example/api/services"), env());
   const data = await response.json();
