@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import worker from "../worker.js";
 
 function fakeDb() {
@@ -29,6 +30,22 @@ function fakeDb() {
   };
 }
 const env = () => ({ DB: fakeDb(), BOOKING_ENABLED: "false", ALLOWED_ORIGIN: "https://alisa-fox2011.github.io" });
+
+function signedInitData(token, userId, authDate = Math.floor(Date.now() / 1000)) {
+  const params = new URLSearchParams({
+    auth_date: String(authDate),
+    signature: "test-ed25519-signature",
+    user: JSON.stringify({ id: userId, first_name: "ALICE test" })
+  });
+  const check = [...params.entries()]
+    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .map(([key, value]) => key + "=" + value)
+    .join("\\n");
+  const secret = createHmac("sha256", "WebAppData").update(token).digest();
+  const hash = createHmac("sha256", secret).update(check).digest("hex");
+  params.set("hash", hash);
+  return params.toString();
+}
 
 test("health endpoint responds and applies the configured origin", async () => {
   const response = await worker.fetch(new Request("https://api.example/api/health", {
@@ -75,6 +92,54 @@ test("availability rejects malformed month and timezone values", async () => {
 test("master overview is unavailable until Telegram credentials are configured", async () => {
   const response = await worker.fetch(new Request("https://api.example/api/admin/overview"), env());
   assert.equal(response.status, 503);
+});
+
+test("master authentication validates Telegram HMAC including the signature field", async () => {
+  const token = "test-alice-bot-token";
+  const initData = signedInitData(token, 123456789);
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": initData }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+});
+
+test("master authentication rejects tampered and expired Telegram initData", async () => {
+  const token = "test-alice-bot-token";
+  const tampered = new URLSearchParams(signedInitData(token, 123456789));
+  tampered.set("user", JSON.stringify({ id: 987654321, first_name: "Tampered" }));
+  const credentials = {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  };
+  const invalid = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": tampered.toString() }
+  }), credentials);
+  assert.equal(invalid.status, 401);
+
+  const expired = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 123456789, Math.floor(Date.now() / 1000) - 90000) }
+  }), credentials);
+  assert.equal(expired.status, 401);
+});
+
+test("master authentication rejects a different Telegram account", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 403);
 });
 
 test("booking endpoint remains closed even for a POST request", async () => {
