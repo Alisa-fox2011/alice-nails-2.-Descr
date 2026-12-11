@@ -21,7 +21,9 @@ function fakeDb() {
             return { results: [{ id: 1, name: "Маникюр", price_rub: 1200, duration_minutes: 90 }] };
           }
           if (sql.includes("FROM weekly_schedule")) return { results: weekly };
+          if (sql.includes("exception_date>=date('now')")) return { results: Array.from({ length: 120 }, (_, i) => ({ exception_date: "2027-01-" + String((i % 28) + 1).padStart(2, "0"), is_working: 0, start_time: null, end_time: null, note: "" })) };
           if (sql.includes("FROM schedule_exceptions")) return { results: [] };
+          if (sql.includes("FROM allowed_clients")) return { results: [{ telegram_user_id: "987654321", client_name: "Тестовый клиент", is_allowed: 1, created_at: "2026-12-11" }] };
           if (sql.includes("FROM bookings")) return { results: [] };
           return { results: [] };
         }
@@ -155,6 +157,20 @@ test("master authentication rejects an account absent from the administrator all
     TELEGRAM_INIT_DATA_MAX_AGE: "3600"
   });
   assert.equal(response.status, 403);
+});
+
+test("master overview returns all future exceptions and the client access list", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 123456789) }
+  }), {
+    ...env(), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.exceptions.length, 120);
+  assert.equal(data.clients[0].telegram_user_id, "987654321");
 });
 
 test("master authentication rejects a different Telegram account", async () => {
