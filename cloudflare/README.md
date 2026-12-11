@@ -12,4 +12,4 @@ ALICE Cloudflare backend — free-tier setup
 10. Deploy the contents of worker.js as Worker source.
 11. Check https://YOUR-WORKER.workers.dev/api/health; expected JSON is {"ok":true,"service":"alice-nails-api"}.
 
-The GitHub Pages preview is not connected yet. Keep booking closed until frontend connection and testing are complete. No paid plan is needed for initial setup.
+The ALICE page in the production-integration pull request is connected to this Worker API for services, availability, and the master workspace. The default `main` branch and live Pages site are not changed until that pull request is reviewed and merged. Keep `BOOKING_ENABLED=false`; booking remains intentionally unavailable. Before any future activation, add server-side checks against weekly hours and date exceptions, plus Telegram notifications to the master, then test the complete flow. No paid plan is needed for initial setup.
