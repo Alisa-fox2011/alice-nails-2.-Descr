@@ -11,6 +11,7 @@ on:
       - "cloudflare/test/worker.production-integration.test.js"
       - ".github/workflows/validate-production-integration.yml"
       - ".github/workflows/publish-alice-pages.yml"
+      - ".github/workflows/preflight-alice-production.yml"
       - "_config.yml"
 
 permissions:
@@ -79,6 +80,7 @@ jobs:
             ['production deploy is restricted to main', deploy.includes("github.ref == 'refs/heads/main'")],
             ['preflight is manual only', preflight.includes('workflow_dispatch:') && !preflight.includes('pull_request:')],
             ['preflight restricted to main', preflight.includes("github.ref == 'refs/heads/main'")],
+            ['preflight checks production CORS allow and deny cases', preflight.includes('Verify production CORS allows only the ALICE Pages origin') && preflight.includes('https://untrusted.example') && preflight.includes('access-control-allow-origin:')],
             ['preflight checks secret names only', preflight.includes('wrangler@4 secret list') && !preflight.includes('secret put')],
             ['preflight D1 check is SELECT only', preflight.includes('SELECT name FROM sqlite_master') && !preflight.includes('schema.sql')],
             ['preflight contains no Worker deployment', !preflight.includes('wrangler@4 deploy')]
