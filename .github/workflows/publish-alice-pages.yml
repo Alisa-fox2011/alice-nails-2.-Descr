@@ -44,6 +44,8 @@ jobs:
           set -euo pipefail
           test -f _config.yml
           grep -Fq '  - staging' _config.yml
+
+      - name: Verify production entry point only
         shell: bash
         run: |
           set -euo pipefail
