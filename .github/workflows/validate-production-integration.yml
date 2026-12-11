@@ -10,6 +10,8 @@ on:
       - "cloudflare/worker.js"
       - "cloudflare/test/worker.production-integration.test.js"
       - ".github/workflows/validate-production-integration.yml"
+      - ".github/workflows/publish-alice-pages.yml"
+      - "_config.yml"
 
 permissions:
   contents: read
@@ -20,6 +22,15 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Build Pages site without deploying
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: .
+          destination: ./_site
+      - name: Verify Pages output excludes staging
+        run: |
+          test -s _site/index.html
+          test ! -e _site/staging/index.html
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
