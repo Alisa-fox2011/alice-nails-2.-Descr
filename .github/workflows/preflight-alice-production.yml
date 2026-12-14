@@ -50,6 +50,35 @@ jobs:
           }
           NODE
 
+      - name: Verify customer admin Worker variable exists (value never logged)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+        run: |
+          if ! curl --fail --silent --show-error \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/alice-nails-api/settings" \
+            -o /tmp/alice-worker-settings.json; then
+            echo "Unable to read Worker settings; check token read permissions"
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const body = JSON.parse(readFileSync('/tmp/alice-worker-settings.json', 'utf8'));
+          if (body.success !== true || !Array.isArray(body.result?.bindings)) {
+            console.error('Unable to verify Worker variable bindings');
+            process.exit(1);
+          }
+          const found = body.result.bindings.some(binding =>
+            binding.name === 'ADMIN_TELEGRAM_USER_IDS' && binding.type === 'plain_text'
+          );
+          if (!found) {
+            console.error('MISSING Worker variable binding: ADMIN_TELEGRAM_USER_IDS');
+            process.exit(1);
+          }
+          console.log('PASS Worker variable binding exists: ADMIN_TELEGRAM_USER_IDS');
+          NODE
+
       - name: Verify production D1 schema without changing data
         working-directory: cloudflare
         env:
