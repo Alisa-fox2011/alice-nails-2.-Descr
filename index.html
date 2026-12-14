@@ -272,22 +272,19 @@ $('hello').textContent='Добро пожаловать в ALICE';renderAll();
  renderClient=function(){if(ready&&!admin){state.services=remoteServices.map(fromService);oldRenderClient();$('bookingMessage').textContent='Онлайн-запись временно отключена.';return}oldRenderClient()};
  const oldSaveStatus=$('saveStatus');
  async function persist(){if(!admin||!remoteBase)throw new Error('Сначала откройте кабинет мастера через Telegram.');
-  const before=cloneData(remoteBase);
+  const before=cloneData(remoteBase),operations=[];
   for(const s of state.services){const p=before.services.find(x=>x.id===s.id);
-   if(!p){const d=await call('/api/admin/services',{method:'POST',body:JSON.stringify({name:s.name,priceRub:s.price,durationMinutes:s.duration})});s.id=Number(d.service.id);before.services.push(cloneData(s))}
-   else{const patch={};if(p.name!==s.name)patch.name=s.name;if(p.price!==s.price)patch.priceRub=s.price;if(p.duration!==s.duration)patch.durationMinutes=s.duration;if(p.active!==s.active)patch.isActive=s.active;if(Object.keys(patch).length)await call('/api/admin/services/'+s.id,{method:'PATCH',body:JSON.stringify(patch)})}
+   if(!p)operations.push({type:'service.create',name:s.name,priceRub:s.price,durationMinutes:s.duration});
+   else if(p.name!==s.name||p.price!==s.price||p.duration!==s.duration||p.active!==s.active)operations.push({type:'service.update',id:s.id,name:s.name,priceRub:s.price,durationMinutes:s.duration,isActive:s.active});
   }
-  for(const p of before.services){if(!state.services.some(x=>x.id===p.id))await call('/api/admin/services/'+p.id,{method:'DELETE'})}
-  for(let i=0;i<state.weekly.length;i++){const x=state.weekly[i],p=before.weekly[i];if(!p||x.working!==p.working||x.start!==p.start||x.end!==p.end)await call('/api/admin/weekly-schedule/'+i,{method:'PUT',body:JSON.stringify({isWorking:x.working,startTime:x.working?x.start:null,endTime:x.working?x.end:null})})}
-  for(const x of state.exceptions){const p=before.exceptions.find(y=>y.date===x.date);if(!p||x.working!==p.working||x.start!==p.start||x.end!==p.end||x.note!==p.note)await call('/api/admin/exceptions/'+x.date,{method:'PUT',body:JSON.stringify({isWorking:x.working,startTime:x.working?x.start:null,endTime:x.working?x.end:null,note:x.note||''})})}
-  for(const p of before.exceptions){if(!state.exceptions.some(x=>x.date===p.date))await call('/api/admin/exceptions/'+p.date,{method:'DELETE'})}
-  for(const client of state.clients){const p=before.clients.find(x=>x.telegramUserId===client.telegramUserId);if(!p){const d=await call('/api/admin/clients',{method:'POST',body:JSON.stringify({telegramUserId:client.telegramUserId,clientName:client.clientName})});before.clients.push({telegramUserId:String(d.client.telegram_user_id),clientName:d.client.client_name||'',isAllowed:!!d.client.is_allowed})}else if(p.isAllowed!==client.isAllowed){await call('/api/admin/clients/'+client.telegramUserId,{method:'PATCH',body:JSON.stringify({isAllowed:client.isAllowed})})}}
-  remoteBase=cloneData(state);
-  remoteServices=state.services.map(s=>({id:s.id,name:s.name,price_rub:s.price,duration_minutes:s.duration,is_active:s.active}));
-  let calendarError=null;
-  try{await refreshMonth()}catch(e){calendarError=e}
-  renderAll();
-  $('saveStatus').textContent=calendarError?'Данные сохранены, но календарь не обновился: '+calendarError.message:'Все изменения сохранены в общей базе ALICE';
+  for(const p of before.services){if(!state.services.some(x=>x.id===p.id))operations.push({type:'service.deactivate',id:p.id})}
+  for(let i=0;i<state.weekly.length;i++){const x=state.weekly[i],p=before.weekly[i];if(!p||x.working!==p.working||x.start!==p.start||x.end!==p.end)operations.push({type:'weekly.set',weekday:i,isWorking:x.working,startTime:x.working?x.start:null,endTime:x.working?x.end:null})}
+  for(const x of state.exceptions){const p=before.exceptions.find(y=>y.date===x.date);if(!p||x.working!==p.working||x.start!==p.start||x.end!==p.end||x.note!==p.note)operations.push({type:'exception.set',date:x.date,isWorking:x.working,startTime:x.working?x.start:null,endTime:x.working?x.end:null,note:x.note||''})}
+  for(const p of before.exceptions){if(!state.exceptions.some(x=>x.date===p.date))operations.push({type:'exception.delete',date:p.date})}
+  for(const client of state.clients){const p=before.clients.find(x=>x.telegramUserId===client.telegramUserId);if(!p)operations.push({type:'client.add',telegramUserId:client.telegramUserId,clientName:client.clientName||''});else if(p.isAllowed!==client.isAllowed)operations.push({type:'client.access',telegramUserId:client.telegramUserId,isAllowed:client.isAllowed})}
+  if(operations.length)await call('/api/admin/changes',{method:'POST',body:JSON.stringify({operations})});
+  await loadAdmin();
+  $('saveStatus').textContent=operations.length?'Все изменения сохранены одним пакетом в общей базе ALICE':'Изменений нет';
  }
  let saveLocked=false;
  save=function(){if(saveLocked)return;saveLocked=true;const controls=[...document.querySelectorAll('#masterView input, #masterView button, #masterView select, #masterView textarea')];controls.forEach(x=>{x.dataset.aliceWasDisabled=x.disabled?'1':'0';x.disabled=true});$('saveStatus').textContent='Сохраняю в общей базе ALICE…';queue=queue.then(async()=>{try{await persist()}catch(e){remoteBase=null;$('saveStatus').textContent='Сохранение прервано. Проверяю, что успело попасть на сервер…';try{await loadAdmin();$('saveStatus').textContent='Сохранение прервано: '+e.message+' Часть изменений могла сохраниться. Текущее состояние перечитано с сервера.'}catch(reloadError){$('saveStatus').textContent='Сохранение прервано: '+e.message+' Связь с сервером потеряна. Не повторяйте изменения до обновления данных с сервера.'}alert('ALICE: '+e.message+'\\nПроверьте данные на сервере перед повторным изменением.')}finally{saveLocked=false;const current=[...document.querySelectorAll('#masterView input, #masterView button, #masterView select, #masterView textarea')];if(current.some(x=>x.disabled)){current.forEach(x=>{if(x.dataset.aliceWasDisabled!==undefined){x.disabled=x.dataset.aliceWasDisabled==='1';delete x.dataset.aliceWasDisabled}})}}})};
