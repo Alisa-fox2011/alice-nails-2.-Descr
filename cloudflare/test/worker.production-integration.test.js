@@ -12,6 +12,10 @@ function fakeDb() {
     end_time: weekday < 5 ? "18:00" : null
   }));
   return {
+    async batch(statements) {
+      observedQueries.push({ batch: statements.length });
+      return statements.map(() => ({ success: true, meta: { changes: 1 } }));
+    },
     prepare(sql) {
       return {
         bind(...args) {
@@ -286,4 +290,48 @@ test("changing a client's access requires the explicit authenticated PATCH route
   assert.equal(data.client.is_allowed, 0);
   const query = observedQueries.find(q => q.sql.includes("UPDATE allowed_clients SET is_allowed"));
   assert.deepEqual(query.args, [0, "987654321"]);
+});
+
+
+test("master changes are validated then submitted as one authenticated D1 batch", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/changes", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 123456789)
+    },
+    body: JSON.stringify({ operations: [
+      { type: "weekly.set", weekday: 0, isWorking: true, startTime: "10:00", endTime: "18:00" },
+      { type: "exception.set", date: "2027-01-02", isWorking: false, note: "Выходной" },
+      { type: "client.add", telegramUserId: "987654321", clientName: "Тест" }
+    ] })
+  }), {
+    ...env(), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, changes: 3 });
+  assert.deepEqual(observedQueries.filter(q => q.batch), [{ batch: 3 }]);
+});
+
+test("master changes reject invalid operations before sending any D1 batch", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/changes", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 123456789)
+    },
+    body: JSON.stringify({ operations: [
+      { type: "weekly.set", weekday: 8, isWorking: true, startTime: "10:00", endTime: "18:00" }
+    ] })
+  }), {
+    ...env(), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 400);
+  assert.equal(observedQueries.some(q => q.batch), false);
 });
