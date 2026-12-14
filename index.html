@@ -284,7 +284,7 @@ $('hello').textContent='Добро пожаловать в ALICE';renderAll();
   for(const client of state.clients){const p=before.clients.find(x=>x.telegramUserId===client.telegramUserId);if(!p)operations.push({type:'client.add',telegramUserId:client.telegramUserId,clientName:client.clientName||''});else if(p.isAllowed!==client.isAllowed)operations.push({type:'client.access',telegramUserId:client.telegramUserId,isAllowed:client.isAllowed})}
   if(operations.length)await call('/api/admin/changes',{method:'POST',body:JSON.stringify({operations})});
   await loadAdmin();
-  await refreshMonth();
+  try{await refreshMonth()}catch(calendarError){$('saveStatus').textContent='Изменения сохранены. Не удалось обновить календарь: '+calendarError.message;return}
   $('saveStatus').textContent=operations.length?'Все изменения сохранены одним пакетом в общей базе ALICE':'Изменений нет';
  }
  let saveLocked=false;
