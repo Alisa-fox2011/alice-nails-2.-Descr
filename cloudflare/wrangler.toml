@@ -1,6 +1,7 @@
 name = "alice-nails-api"
 main = "worker.js"
 compatibility_date = "2026-12-03"
+keep_vars = true
 
 [[d1_databases]]
 binding = "DB"
