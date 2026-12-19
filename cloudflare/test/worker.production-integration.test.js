@@ -75,6 +75,8 @@ test("health endpoint responds and applies the configured origin", async () => {
   }), env());
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://alisa-fox2011.github.io");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(await response.json(), { ok: true, service: "alice-nails-api" });
 });
 
@@ -96,6 +98,8 @@ test("CORS preflight does not reflect an unapproved origin", async () => {
   }), env());
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), null);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
 });
 
 test("public services expose only active service data", async () => {
