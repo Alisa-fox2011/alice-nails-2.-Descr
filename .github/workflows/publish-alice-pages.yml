@@ -1,6 +1,9 @@
 name: Publish ALICE site manually after API preflight
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -58,7 +61,7 @@ jobs:
 
   deploy:
     name: Deploy main to GitHub Pages
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
     environment:
