@@ -484,3 +484,30 @@ test("booking cancellation rejects a request without valid Telegram initData", a
   }), { ...env(), TELEGRAM_BOT_TOKEN: "test-alice-bot-token" });
   assert.equal(response.status, 401);
 });
+
+
+test("authenticated client can retrieve only their own active bookings", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/my-bookings", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
+  }), {
+    ...env(), TELEGRAM_BOT_TOKEN: token, TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { bookings: [] });
+  const query = observedQueries.find(q => q.sql.includes("FROM bookings b JOIN services"));
+  assert.deepEqual(query.args, ["987654321"]);
+});
+
+test("master overview includes active bookings for the master workspace", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 123456789) }
+  }), {
+    ...env(), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.ok(Array.isArray(data.bookings));
+});
