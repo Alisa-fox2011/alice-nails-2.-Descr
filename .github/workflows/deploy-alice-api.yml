@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Prevent overlapping production deployments; queued runs execute in order.
+concurrency:
+  group: alice-production-worker
+  cancel-in-progress: false
+
 jobs:
   deploy:
     # Production deploy is allowed only from main, never from feature/staging branches.
@@ -22,6 +27,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: Check Worker JavaScript syntax
+        run: node --check cloudflare/worker.js
+
+      - name: Run isolated API integration tests
+        run: node --experimental-default-type=module --test cloudflare/test/worker.production-integration.test.js
 
       - name: Check Cloudflare credentials
         working-directory: cloudflare
