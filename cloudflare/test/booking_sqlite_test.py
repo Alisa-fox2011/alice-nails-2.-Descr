@@ -32,7 +32,7 @@ class BookingSqliteTests(unittest.TestCase):
 
     def insert(self, booking_id, start_hour=10, start_minute=0, duration=90):
         start = f"2099-01-05T{start_hour:02d}:{start_minute:02d}:00.000Z"
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
         start_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
         end = (start_dt + timedelta(minutes=duration)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         local_minute = start_hour * 60 + start_minute
