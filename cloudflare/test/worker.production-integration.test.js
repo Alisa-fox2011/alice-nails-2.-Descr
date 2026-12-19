@@ -346,6 +346,29 @@ test("master changes reject invalid operations before sending any D1 batch", asy
 });
 
 
+test("control Telegram test message accepts numeric recipients from ADMIN_TELEGRAM_USER_IDS", async (t) => {
+  const token = "test-alice-bot-token";
+  let sentPayload;
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    sentPayload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+  });
+  const response = await worker.fetch(new Request("https://api.example/api/admin/test-telegram", {
+    method: "POST",
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 123456789) }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    ADMIN_TELEGRAM_USER_IDS: "987654321, 1122334455",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { sent: true, recipients: 2 });
+  assert.equal(sentPayload.chat_id, "1122334455");
+  assert.match(sentPayload.text, /контрольное сообщение/);
+});
+
 test("additional master Telegram ID is accepted from the private allowlist variable", async () => {
   const token = "test-alice-bot-token";
   const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
