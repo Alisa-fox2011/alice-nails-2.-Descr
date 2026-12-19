@@ -26,6 +26,7 @@ function fakeDb(options = {}) {
           observedQueries.push({ sql, args: this.args || [] });
           if (sql.includes("INSERT INTO allowed_clients")) return null;
           if (sql.includes("SELECT id,duration_minutes FROM services")) return options.service || { id: 1, duration_minutes: 90 };
+          if (sql.includes("SELECT is_allowed FROM allowed_clients")) return { is_allowed: 1 };
           if (sql.includes("INSERT INTO bookings")) return options.bookingResult || null;
           if (sql.includes("UPDATE allowed_clients SET is_allowed")) {
             return {
