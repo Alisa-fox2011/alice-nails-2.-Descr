@@ -2,7 +2,7 @@ name: Validate ALICE production integration
 
 on:
   push:
-    branches: [work/production-api-ui-integration]
+    branches: [main, work/production-api-ui-integration]
   pull_request:
     branches: [main, work/production-api-ui-integration]
     paths:
@@ -28,10 +28,13 @@ jobs:
         with:
           source: .
           destination: ./_site
-      - name: Verify Pages output excludes staging
+      - name: Verify Pages output excludes development and backup files
         run: |
+          set -euo pipefail
           test -s _site/index.html
-          test ! -e _site/staging/index.html
+          for path in staging demo preview preview-v2 alice-test backups backend cloudflare admin.html index.before-all-buttons-reset-20261209.html index.before-final-button-reset-20261209.html; do
+            test ! -e "_site/$path"
+          done
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -78,8 +81,13 @@ jobs:
             ['production D1 ID is unchanged', config.includes('database_id = "adce0514-b438-4393-9bdf-87aa26d20f1b"')],
             ['booking stays disabled in Worker config', config.includes('BOOKING_ENABLED = "false"')],
             ['Pages origin stays restricted', config.includes('ALLOWED_ORIGIN = "https://alisa-fox2011.github.io"')],
-            ['production deploy remains manual', deploy.includes('workflow_dispatch:')],
+            ['Worker responses disable caching', worker.includes('h.set("Cache-Control","no-store")')],
+            ['Worker responses set nosniff', worker.includes('h.set("X-Content-Type-Options","nosniff")')],
+            ['production deploy remains manually triggerable', deploy.includes('workflow_dispatch:')],
             ['production deploy is restricted to main', deploy.includes("github.ref == 'refs/heads/main'")],
+            ['production deploy runs syntax check before deployment', deploy.indexOf('node --check cloudflare/worker.js') < deploy.indexOf('wrangler@4 deploy')],
+            ['production deploy runs integration tests before deployment', deploy.indexOf('node --experimental-default-type=module --test cloudflare/test/worker.production-integration.test.js') < deploy.indexOf('wrangler@4 deploy')],
+            ['production deploy concurrency is serialized', deploy.includes('group: alice-production-worker') && deploy.includes('cancel-in-progress: false')],
             ['preflight is manual only', preflight.includes('workflow_dispatch:') && !preflight.includes('pull_request:')],
             ['preflight restricted to main', preflight.includes("github.ref == 'refs/heads/main'")],
             ['preflight checks production CORS allow and deny cases', preflight.includes('Verify production CORS allows only the ALICE Pages origin') && preflight.includes('https://untrusted.example') && preflight.includes('access-control-allow-origin:')],
