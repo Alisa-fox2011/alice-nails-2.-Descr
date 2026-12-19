@@ -4,7 +4,7 @@ import sqlite3
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 WORKER = (ROOT / "worker.js").read_text(encoding="utf-8")
 SCHEMA = (ROOT / "schema.sql").read_text(encoding="utf-8")
 MATCH = re.search(r'const sql=("(?:\\\\.|[^"\\\\])*");', WORKER)
