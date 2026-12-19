@@ -34,6 +34,9 @@ jobs:
       - name: Run isolated API integration tests
         run: node --experimental-default-type=module --test cloudflare/test/worker.production-integration.test.js
 
+      - name: Run real SQLite booking safety tests
+        run: python3 -m unittest cloudflare.test.booking_sqlite_test -v
+
       - name: Check Cloudflare credentials
         working-directory: cloudflare
         env:
