@@ -32,7 +32,9 @@ jobs:
           set -euo pipefail
           test -f index.html
           test -f _config.yml
-          grep -Fq '  - staging' _config.yml
+          for path in staging demo preview preview-v2 alice-test backups backend cloudflare admin.html index.before-all-buttons-reset-20261209.html index.before-final-button-reset-20261209.html; do
+            grep -Fq "  - $path" _config.yml
+          done
 
       - name: Build site with GitHub Pages Jekyll
         uses: actions/jekyll-build-pages@v1
@@ -45,7 +47,9 @@ jobs:
         run: |
           set -euo pipefail
           test -s _site/index.html
-          test ! -e _site/staging/index.html
+          for path in staging demo preview preview-v2 alice-test backups backend cloudflare admin.html index.before-all-buttons-reset-20261209.html index.before-final-button-reset-20261209.html; do
+            test ! -e "_site/$path"
+          done
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
