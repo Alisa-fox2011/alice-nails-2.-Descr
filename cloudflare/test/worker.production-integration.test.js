@@ -487,6 +487,7 @@ test("booking cancellation rejects a request without valid Telegram initData", a
 
 
 test("authenticated client can retrieve only their own active bookings", async () => {
+  observedQueries.length = 0;
   const token = "test-alice-bot-token";
   const response = await worker.fetch(new Request("https://api.example/api/my-bookings", {
     headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
