@@ -5,7 +5,7 @@ import worker from "../worker.js";
 
 const observedQueries = [];
 
-function fakeDb() {
+function fakeDb(options = {}) {
   const weekly = Array.from({ length: 7 }, (_, weekday) => ({
     weekday, is_working: weekday < 5 ? 1 : 0,
     start_time: weekday < 5 ? "10:00" : null,
@@ -25,6 +25,8 @@ function fakeDb() {
         async first() {
           observedQueries.push({ sql, args: this.args || [] });
           if (sql.includes("INSERT INTO allowed_clients")) return null;
+          if (sql.includes("SELECT id,duration_minutes FROM services")) return options.service || { id: 1, duration_minutes: 90 };
+          if (sql.includes("INSERT INTO bookings")) return options.bookingResult || null;
           if (sql.includes("UPDATE allowed_clients SET is_allowed")) {
             return {
               telegram_user_id: this.args?.[1],
@@ -356,4 +358,90 @@ test("additional master Telegram ID is accepted from the private allowlist varia
     TELEGRAM_INIT_DATA_MAX_AGE: "3600"
   });
   assert.equal(response.status, 200);
+});
+
+
+test("booking creation checks Telegram access, current service, effective schedule and overlap in one atomic insert", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
+  const end = new Date(Date.parse(startsAt) + 90 * 60000).toISOString();
+  const result = { id: "booking-test", starts_at: startsAt, ends_at: end, status: "pending" };
+  const response = await worker.fetch(new Request("https://api.example/api/bookings", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 987654321)
+    },
+    body: JSON.stringify({
+      serviceId: 1, name: "Тестовый клиент", phone: "123456789",
+      startsAt, tzOffset: 0
+    })
+  }), {
+    DB: fakeDb({ bookingResult: result }),
+    BOOKING_ENABLED: "true",
+    TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { booking: result });
+  const insert = observedQueries.find(q => q.sql.includes("INSERT INTO bookings"));
+  assert.ok(insert, "booking must be created with one INSERT statement");
+  assert.match(insert.sql, /FROM allowed_clients WHERE telegram_user_id=\? AND is_allowed=1/);
+  assert.match(insert.sql, /FROM services WHERE id=\? AND is_active=1 AND duration_minutes=\?/);
+  assert.match(insert.sql, /FROM schedule_exceptions/);
+  assert.match(insert.sql, /FROM weekly_schedule/);
+  assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM schedule_exceptions/);
+  assert.match(insert.sql, /\(\? - \(/);
+  assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM bookings WHERE status IN/);
+  assert.deepEqual(insert.args.slice(7, 10), ["987654321", 1, 90]);
+  assert.equal(insert.args[10], "2099-01-05");
+  assert.equal(insert.args[12], "2099-01-05");
+});
+
+test("booking rejects a missing or invalid client timezone before database writes", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Telegram-Init-Data": signedInitData(token, 987654321)
+  };
+  const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
+  for (const tzOffset of [undefined, 900, -900, 1.5]) {
+    const body = { serviceId: 1, name: "Тест", phone: "1234567", startsAt };
+    if (tzOffset !== undefined) body.tzOffset = tzOffset;
+    const response = await worker.fetch(new Request("https://api.example/api/bookings", {
+      method: "POST", headers, body: JSON.stringify(body)
+    }), {
+      DB: fakeDb(), BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token,
+      TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+    });
+    assert.equal(response.status, 400);
+  }
+  assert.equal(observedQueries.some(q => q.sql?.includes("INSERT INTO bookings")), false);
+});
+
+test("booking returns conflict when the atomic schedule or overlap guard rejects the slot", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
+  const response = await worker.fetch(new Request("https://api.example/api/bookings", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 987654321)
+    },
+    body: JSON.stringify({
+      serviceId: 1, name: "Тестовый клиент", phone: "123456789",
+      startsAt, tzOffset: 0
+    })
+  }), {
+    DB: fakeDb({ bookingResult: null }),
+    BOOKING_ENABLED: "true",
+    TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 409);
+  const data = await response.json();
+  assert.match(data.error, /недоступно|занято/i);
 });
