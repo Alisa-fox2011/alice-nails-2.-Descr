@@ -10,7 +10,7 @@ function localMonthBounds(month){const [y,m]=month.split("-").map(Number),pad=14
 async function body(req){try{return await req.json()}catch{return null}}
 async function admin(req,env,url){const adminIds=[env.ADMIN_TELEGRAM_USER_ID,...String(env.ADMIN_TELEGRAM_USER_IDS||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean);if(!env.TELEGRAM_BOT_TOKEN||!adminIds.length)return fail("Панель мастера ещё не настроена.",503);const user=await verify(req.headers.get("X-Telegram-Init-Data"),env.TELEGRAM_BOT_TOKEN,Number(env.TELEGRAM_INIT_DATA_MAX_AGE||86400));if(!user)return fail("Откройте панель через Telegram.",401);if(!adminIds.includes(String(user.id)))return fail("Доступ разрешён только мастеру.",403);
 if(url.pathname==="/api/admin/test-telegram"&&req.method==="POST"){
- const recipients=[...new Set(String(env.ADMIN_TELEGRAM_USER_IDS||"").split(",").map(x=>x.trim()).filter(x=>/^\\d{1,20}$/.test(x)))];
+ const recipients=[...new Set(String(env.ADMIN_TELEGRAM_USER_IDS||"").split(",").map(x=>x.trim()).filter(x=>/^\d{1,20}$/.test(x)))];
  if(!env.TELEGRAM_BOT_TOKEN||!recipients.length)return fail("Не настроен список получателей контрольного сообщения.",503);
  const results=await Promise.all(recipients.map(async chat_id=>{try{const response=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id,text:"ALICE — контрольное сообщение. Проверка связи с Telegram выполнена. Онлайн-запись остаётся отключённой.",disable_web_page_preview:true})});return response.ok}catch{return false}}));
  const sent=results.filter(Boolean).length;
