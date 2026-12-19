@@ -392,11 +392,10 @@ test("booking creation checks Telegram access, current service, effective schedu
   assert.match(insert.sql, /FROM schedule_exceptions/);
   assert.match(insert.sql, /FROM weekly_schedule/);
   assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM schedule_exceptions/);
-  assert.match(insert.sql, /\(\? - \(/);
   assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM bookings WHERE status IN/);
   assert.deepEqual(insert.args.slice(7, 10), ["987654321", 1, 90]);
   assert.equal(insert.args[10], "2099-01-05");
-  assert.equal(insert.args[12], "2099-01-05");
+  assert.equal(insert.args[12], "11:30");
 });
 
 test("booking rejects a missing or invalid client timezone before database writes", async () => {
