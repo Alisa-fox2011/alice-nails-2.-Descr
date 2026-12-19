@@ -346,13 +346,13 @@ test("additional master Telegram ID is accepted from the private allowlist varia
   const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
     method: "GET",
     headers: {
-      "X-Telegram-Init-Data": signedInitData(token, 1332864478)
+      "X-Telegram-Init-Data": signedInitData(token, 246813579)
     }
   }), {
     ...env(),
     TELEGRAM_BOT_TOKEN: token,
     ADMIN_TELEGRAM_USER_ID: "123456789",
-    ADMIN_TELEGRAM_USER_IDS: "1332864478",
+    ADMIN_TELEGRAM_USER_IDS: "246813579",
     TELEGRAM_INIT_DATA_MAX_AGE: "3600"
   });
   assert.equal(response.status, 200);
