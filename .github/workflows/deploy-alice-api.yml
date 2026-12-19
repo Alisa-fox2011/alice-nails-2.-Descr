@@ -61,3 +61,33 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
         run: |
           npx --yes wrangler@4 deploy --config=./wrangler.toml
+
+      - name: Verify deployed Worker health and safety headers
+        env:
+          ALICE_API_URL: "https://alice-nails-api.cmarikovaleksandr.workers.dev"
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.ALICE_API_URL;
+          const origin = "https://alisa-fox2011.github.io";
+          const check = (condition, message) => {
+            if (!condition) throw new Error(message);
+            console.log("PASS " + message);
+          };
+          const health = await fetch(base + "/api/health", { headers: { Origin: origin } });
+          check(health.status === 200, "health endpoint returns 200");
+          check(health.headers.get("cache-control") === "no-store", "health response is not cached");
+          check(health.headers.get("x-content-type-options") === "nosniff", "nosniff header is present");
+          check(health.headers.get("access-control-allow-origin") === origin, "CORS allows only configured ALICE origin");
+          const healthData = await health.json();
+          check(healthData.ok === true && healthData.service === "alice-nails-api", "health payload identifies ALICE API");
+          const services = await fetch(base + "/api/services", { headers: { Origin: origin } });
+          check(services.status === 200, "public services endpoint returns 200");
+          const servicesData = await services.json();
+          check(Array.isArray(servicesData.services), "services response has an array");
+          const availability = await fetch(base + "/api/availability?month=2026-12&tzOffset=0", { headers: { Origin: origin } });
+          check(availability.status === 200, "availability endpoint returns 200");
+          const availabilityData = await availability.json();
+          check(availabilityData.bookingEnabled === false, "online booking remains disabled");
+          const denied = await fetch(base + "/api/health", { headers: { Origin: "https://untrusted.example" } });
+          check(denied.status === 200 && !denied.headers.has("access-control-allow-origin"), "untrusted browser origin is not allowed by CORS");
+          NODE
