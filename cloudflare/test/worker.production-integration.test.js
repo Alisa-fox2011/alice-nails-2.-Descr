@@ -28,6 +28,8 @@ function fakeDb(options = {}) {
           if (sql.includes("SELECT id,duration_minutes FROM services")) return options.service || { id: 1, duration_minutes: 90 };
           if (sql.includes("SELECT is_allowed FROM allowed_clients")) return { is_allowed: 1 };
           if (sql.includes("INSERT INTO bookings")) return options.bookingResult || null;
+          if (sql.includes("UPDATE bookings SET status='cancelled'")) return options.cancelledBooking || null;
+          if (sql.includes("SELECT s.name FROM bookings")) return { name: "Маникюр" };
           if (sql.includes("UPDATE allowed_clients SET is_allowed")) {
             return {
               telegram_user_id: this.args?.[1],
@@ -362,7 +364,8 @@ test("additional master Telegram ID is accepted from the private allowlist varia
 });
 
 
-test("booking creation checks Telegram access, current service, effective schedule and overlap in one atomic insert", async () => {
+test("booking creation checks Telegram access, current service, effective schedule and overlap in one atomic insert", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
   observedQueries.length = 0;
   const token = "test-alice-bot-token";
   const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
@@ -444,4 +447,40 @@ test("booking returns conflict when the atomic schedule or overlap guard rejects
   assert.equal(response.status, 409);
   const data = await response.json();
   assert.match(data.error, /недоступно|занято/i);
+});
+
+
+test("booking cancellation is limited to the authenticated client and notifies the master", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url: String(url), body: JSON.parse(options.body) });
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  });
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/bookings/booking-123", {
+    method: "DELETE",
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
+  }), {
+    ...env(),
+    DB: fakeDb({ cancelledBooking: { id: "booking-123", client_name: "Тестовый клиент", starts_at: "2099-01-05T10:00:00.000Z" } }),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    ADMIN_TELEGRAM_USER_IDS: "987654321",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, booking: { id: "booking-123", status: "cancelled" } });
+  const update = observedQueries.find(q => q.sql.includes("UPDATE bookings SET status='cancelled'"));
+  assert.deepEqual(update.args, ["booking-123", "987654321"]);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(x => x.url.includes("api.telegram.org/bot")));
+  assert.ok(calls.some(x => x.body.chat_id === "123456789"));
+  assert.ok(calls.some(x => x.body.chat_id === "987654321"));
+});
+
+test("booking cancellation rejects a request without valid Telegram initData", async () => {
+  const response = await worker.fetch(new Request("https://api.example/api/bookings/booking-123", {
+    method: "DELETE"
+  }), { ...env(), TELEGRAM_BOT_TOKEN: "test-alice-bot-token" });
+  assert.equal(response.status, 401);
 });
