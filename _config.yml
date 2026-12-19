@@ -1,2 +1,12 @@
 exclude:
   - staging
+  - alice-test
+  - backups
+  - preview
+  - preview-v2
+  - demo
+  - backend
+  - cloudflare
+  - admin.html
+  - index.before-all-buttons-reset-20261209.html
+  - index.before-final-button-reset-20261209.html
