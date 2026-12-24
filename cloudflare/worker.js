@@ -92,7 +92,7 @@ async function notifyAdmins(env,message){
  return results.every(Boolean);
 }
 async function notifyClient(env,chatId,message){
- if(!env.TELEGRAM_BOT_TOKEN||!/^\\d{1,20}$/.test(String(chatId||"")))return false;
+ if(!env.TELEGRAM_BOT_TOKEN||!/^\d{1,20}$/.test(String(chatId||"")))return false;
  try{const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:String(chatId),text:message,disable_web_page_preview:true})});return r.ok}catch{return false}
 }
 async function myBookings(req,env){
