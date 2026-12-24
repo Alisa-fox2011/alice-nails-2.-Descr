@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = (ROOT / "worker.js").read_text(encoding="utf-8")
 SCHEMA = (ROOT / "schema.sql").read_text(encoding="utf-8")
+MIGRATION = (ROOT / "migrations" / "0002_booking_rejected_status.sql").read_text(encoding="utf-8")
 MATCH = re.search(r'const sql=("(?:\\\\.|[^"\\\\])*");', WORKER)
 if not MATCH:
     raise RuntimeError("Atomic booking SQL statement was not found in worker.js")
@@ -41,7 +42,7 @@ class BookingSqliteTests(unittest.TestCase):
         end_time = f"{end_dt.hour:02d}:{end_dt.minute:02d}"
         args = (
             booking_id, 1, "Test Client", "123456789", start, end, "987654321",
-            "987654321", 1, duration, "2099-01-05", start_time, end_time,
+            1, duration, "2099-01-05", start_time, end_time,
             local_minute, "2099-01-05", "2099-01-05", start_time, end_time,
             local_minute, end, start
         )
@@ -83,12 +84,41 @@ class BookingSqliteTests(unittest.TestCase):
         self.db.execute("UPDATE bookings SET status='cancelled' WHERE id='first'")
         self.assertIsNotNone(self.insert("after-cancel", 11, 0))
 
-    def test_disallowed_client_and_inactive_service_are_rejected(self):
-        self.db.execute("UPDATE allowed_clients SET is_allowed=0")
-        self.assertIsNone(self.insert("blocked-client"))
-        self.db.execute("UPDATE allowed_clients SET is_allowed=1")
+    def test_authenticated_client_does_not_need_an_allowlist_entry(self):
+        self.db.execute("DELETE FROM allowed_clients")
+        self.assertIsNotNone(self.insert("unlisted-client"))
+
+    def test_inactive_service_is_rejected(self):
         self.db.execute("UPDATE services SET is_active=0")
         self.assertIsNone(self.insert("inactive-service"))
+
+    def test_rejected_status_migration_preserves_existing_bookings(self):
+        legacy_schema = SCHEMA.replace(
+            "CHECK(status IN('pending','confirmed','cancelled','rejected'))",
+            "CHECK(status IN('pending','confirmed','cancelled'))"
+        )
+        self.assertNotEqual(legacy_schema, SCHEMA)
+        db = sqlite3.connect(":memory:")
+        db.execute("PRAGMA foreign_keys=ON")
+        db.executescript(legacy_schema)
+        db.execute("INSERT INTO services(id,name,price_rub,duration_minutes,is_active) VALUES(1,'Manicure',100,90,1)")
+        rows = [
+            ("old-pending", 1, "Pending", "123456789", "2099-01-05T10:00:00.000Z", "2099-01-05T11:30:00.000Z", "pending", "1"),
+            ("old-confirmed", 1, "Confirmed", "123456789", "2099-01-06T10:00:00.000Z", "2099-01-06T11:30:00.000Z", "confirmed", "2"),
+            ("old-cancelled", 1, "Cancelled", "123456789", "2099-01-07T10:00:00.000Z", "2099-01-07T11:30:00.000Z", "cancelled", "3")
+        ]
+        db.executemany("INSERT INTO bookings(id,service_id,client_name,client_phone,starts_at,ends_at,status,telegram_user_id) VALUES(?,?,?,?,?,?,?,?)", rows)
+        db.commit()
+        db.executescript(MIGRATION)
+        preserved = db.execute("SELECT id,status FROM bookings ORDER BY id").fetchall()
+        self.assertEqual(preserved, [("old-cancelled", "cancelled"), ("old-confirmed", "confirmed"), ("old-pending", "pending")])
+        db.execute("UPDATE bookings SET status='rejected' WHERE id='old-pending'")
+        self.assertEqual(db.execute("SELECT status FROM bookings WHERE id='old-pending'").fetchone()[0], "rejected")
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        indexes = {row[1] for row in db.execute("PRAGMA index_list(bookings)").fetchall()}
+        self.assertIn("bookings_starts_at_idx", indexes)
+        self.assertIn("bookings_status_idx", indexes)
+        db.close()
 
 
 if __name__ == "__main__":
