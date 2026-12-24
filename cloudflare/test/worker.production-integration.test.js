@@ -125,7 +125,7 @@ test("availability returns schedule and keeps booking disabled", async () => {
   assert.deepEqual(data.busy, []);
 });
 
-test("availability booking lookup uses timezone-independent padded UTC month bounds", async () => {
+test("availability booking lookup uses Karelia local month bounds in UTC", async () => {
   observedQueries.length = 0;
   const winter = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=-60"), env());
   assert.equal(winter.status, 200);
@@ -134,23 +134,17 @@ test("availability booking lookup uses timezone-independent padded UTC month bou
   const otherZone = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=300"), env());
   assert.equal(otherZone.status, 200);
   const otherBounds = observedQueries.find(q => q.sql.includes("FROM bookings")).args;
-  assert.deepEqual(winterBounds, ["2027-04-01T14:00:00.000Z", "2027-02-28T10:00:00.000Z"]);
+  assert.deepEqual(winterBounds, ["2027-03-31T21:00:00.000Z", "2027-02-28T21:00:00.000Z"]);
   assert.deepEqual(otherBounds, winterBounds);
 });
 
-test("availability rejects malformed month and timezone values", async () => {
+test("availability rejects malformed months and uses the studio timezone regardless of client offset", async () => {
   const badMonth = await worker.fetch(new Request("https://api.example/api/availability?month=2026-13&tzOffset=-180"), env());
   const badZone = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=9999"), env());
   assert.equal(badMonth.status, 400);
-  assert.equal(badZone.status, 400);
-  const belowRange = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-841"), env());
-  const aboveRange = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=721"), env());
-  const minValid = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-840"), env());
-  const maxValid = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=720"), env());
-  assert.equal(belowRange.status, 400);
-  assert.equal(aboveRange.status, 400);
-  assert.equal(minValid.status, 200);
-  assert.equal(maxValid.status, 200);
+  assert.equal(badZone.status, 200);
+  const arbitraryOffset = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=not-a-timezone"), env());
+  assert.equal(arbitraryOffset.status, 200);
 });
 
 test("master overview is unavailable until Telegram credentials are configured", async () => {
@@ -422,29 +416,37 @@ test("any authenticated Telegram client can book without the master client allow
   assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM bookings WHERE status IN/);
   assert.deepEqual(insert.args.slice(7, 9), [1, 90]);
   assert.equal(insert.args[9], "2099-01-05");
-  assert.equal(insert.args[11], "11:30");
+  assert.equal(insert.args[10], "13:00");
+  assert.equal(insert.args[11], "14:30");
 });
 
-test("booking rejects a missing or invalid client timezone before database writes", async () => {
-  observedQueries.length = 0;
+test("booking uses the studio timezone and ignores missing or invalid client offsets", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
   const token = "test-alice-bot-token";
+  const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
+  const end = new Date(Date.parse(startsAt) + 90 * 60000).toISOString();
+  const result = { id: "booking-test", starts_at: startsAt, ends_at: end, status: "pending" };
   const headers = {
     "Content-Type": "application/json",
     "X-Telegram-Init-Data": signedInitData(token, 987654321)
   };
-  const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
-  for (const tzOffset of [undefined, 900, -900, 1.5]) {
+  for (const tzOffset of [undefined, 900, -900, 1.5, 0]) {
+    observedQueries.length = 0;
     const body = { serviceId: 1, name: "Тест", phone: "1234567", startsAt };
     if (tzOffset !== undefined) body.tzOffset = tzOffset;
     const response = await worker.fetch(new Request("https://api.example/api/bookings", {
       method: "POST", headers, body: JSON.stringify(body)
     }), {
-      DB: fakeDb(), BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token,
-      TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+      DB: fakeDb({ bookingResult: result }), BOOKING_ENABLED: "true",
+      TELEGRAM_BOT_TOKEN: token, TELEGRAM_INIT_DATA_MAX_AGE: "3600"
     });
-    assert.equal(response.status, 400);
+    assert.equal(response.status, 201);
+    const insert = observedQueries.find(q => q.sql?.includes("INSERT INTO bookings"));
+    assert.ok(insert);
+    assert.equal(insert.args[9], "2099-01-05");
+    assert.equal(insert.args[10], "13:00");
+    assert.equal(insert.args[11], "14:30");
   }
-  assert.equal(observedQueries.some(q => q.sql?.includes("INSERT INTO bookings")), false);
 });
 
 test("booking returns conflict when the atomic schedule or overlap guard rejects the slot", async () => {
