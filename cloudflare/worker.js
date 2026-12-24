@@ -6,9 +6,12 @@ async function verify(raw,token,maxAge){if(!raw||!token)return null;const p=new 
 function cors(req,env){const o=req.headers.get("Origin");return o&&o===(env.ALLOWED_ORIGIN||"https://alisa-fox2011.github.io")?{"Access-Control-Allow-Origin":o,"Access-Control-Allow-Methods":"GET, POST, PUT, PATCH, DELETE, OPTIONS","Access-Control-Allow-Headers":"Content-Type, X-Telegram-Init-Data","Vary":"Origin"}:{}}
 function finish(r,req,env){const h=new Headers(r.headers);h.set("Cache-Control","no-store");h.set("X-Content-Type-Options","nosniff");for(const [k,v] of Object.entries(cors(req,env)))h.set(k,v);return new Response(r.body,{status:r.status,headers:h})}
 const fail=(s,n)=>out({error:s},n),time=x=>typeof x==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
-const STUDIO_UTC_OFFSET_MINUTES=180;
-function studioDate(date){return new Date(date.getTime()+STUDIO_UTC_OFFSET_MINUTES*60000)}
-function localMonthBounds(month){const [y,m]=month.split("-").map(Number),offset=STUDIO_UTC_OFFSET_MINUTES*60000;return {start:new Date(Date.UTC(y,m-1,1)-offset).toISOString(),end:new Date(Date.UTC(y,m,1)-offset).toISOString()}}
+const STUDIO_TIME_ZONE="Europe/Moscow";
+function studioDateParts(date){const p=new Intl.DateTimeFormat("en-CA",{timeZone:STUDIO_TIME_ZONE,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(date);return Object.fromEntries(p.filter(x=>x.type!=="literal").map(x=>[x.type,Number(x.value)]))}
+function studioLocalToUtcIso(y,m,d,h=0,n=0){const target=Date.UTC(y,m-1,d,h,n),p=studioDateParts(new Date(target)),shown=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);return new Date(target+target-shown).toISOString()}
+function studioDateKey(p){return String(p.year).padStart(4,"0")+"-"+String(p.month).padStart(2,"0")+"-"+String(p.day).padStart(2,"0")}
+function studioDateTimeLabel(iso){return new Intl.DateTimeFormat("ru-RU",{timeZone:STUDIO_TIME_ZONE,dateStyle:"long",timeStyle:"short"}).format(new Date(iso))}
+function localMonthBounds(month){const [y,m]=month.split("-").map(Number);return {start:studioLocalToUtcIso(y,m,1),end:studioLocalToUtcIso(y,m+1,1)}}
 async function body(req){try{return await req.json()}catch{return null}}
 async function admin(req,env,url){const adminIds=[env.ADMIN_TELEGRAM_USER_ID,...String(env.ADMIN_TELEGRAM_USER_IDS||"").split(",")].map(x=>String(x||"").trim()).filter(Boolean);if(!env.TELEGRAM_BOT_TOKEN||!adminIds.length)return fail("Панель мастера ещё не настроена.",503);const user=await verify(req.headers.get("X-Telegram-Init-Data"),env.TELEGRAM_BOT_TOKEN,Number(env.TELEGRAM_INIT_DATA_MAX_AGE||86400));if(!user)return fail("Откройте панель через Telegram.",401);if(!adminIds.includes(String(user.id)))return fail("Доступ разрешён только мастеру.",403);
 if(url.pathname==="/api/admin/test-telegram"&&req.method==="POST"){
@@ -20,6 +23,19 @@ if(url.pathname==="/api/admin/test-telegram"&&req.method==="POST"){
 }
 const db=env.DB,p=url.pathname,m=req.method;
 if(p==="/api/admin/overview"&&m==="GET"){const [s,w,e,c,b]=await Promise.all([db.prepare("SELECT id,name,price_rub,duration_minutes,is_active FROM services ORDER BY id").all(),db.prepare("SELECT weekday,is_working,start_time,end_time FROM weekly_schedule ORDER BY weekday").all(),db.prepare("SELECT exception_date,is_working,start_time,end_time,note FROM schedule_exceptions WHERE exception_date>=date('now') ORDER BY exception_date").all(),db.prepare("SELECT telegram_user_id,client_name,is_allowed,created_at FROM allowed_clients ORDER BY client_name,telegram_user_id").all(),db.prepare("SELECT b.id,b.client_name,b.client_phone,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.status IN ('pending','confirmed') ORDER BY b.starts_at LIMIT 200").all()]);return out({bookingEnabled:env.BOOKING_ENABLED==="true",services:s.results,weeklySchedule:w.results,exceptions:e.results,clients:c.results,bookings:b.results})}
+let bm=p.match(/^\\/api\\/admin\\/bookings\\/([A-Za-z0-9-]+)$/);
+if(bm&&m==="PATCH"){
+ const b=await body(req)||{};
+ if(!["confirm","reject"].includes(b.decision))return fail("Некорректное решение по заявке.",400);
+ const id=bm[1],current=await db.prepare("SELECT b.id,b.telegram_user_id,b.starts_at,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.id=? AND b.status='pending'").bind(id).first();
+ if(!current)return fail("Заявка не найдена или уже обработана.",409);
+ const status=b.decision==="confirm"?"confirmed":"rejected";
+ const updated=await db.prepare("UPDATE bookings SET status=? WHERE id=? AND status='pending' RETURNING id,status").bind(status,id).first();
+ if(!updated)return fail("Заявка уже обработана. Обновите список.",409);
+ const message=b.decision==="confirm"?"Ваша запись в ALICE подтверждена.\\nУслуга: "+current.service_name+"\\nДата и время: "+studioDateTimeLabel(current.starts_at):"К сожалению, мастер не смог подтвердить вашу запись в ALICE.\\nУслуга: "+current.service_name+"\\nДата и время: "+studioDateTimeLabel(current.starts_at)+"\\nСвяжитесь с мастером, чтобы выбрать другое время.";
+ const notificationSent=await notifyClient(env,current.telegram_user_id,message);
+ return out({ok:true,booking:updated,notificationSent});
+}
 let x=p.match(/^\/api\/admin\/weekly-schedule\/([0-6])$/);if(x&&m==="PUT"){const b=await body(req)||{},v=b.isWorking;if(typeof v!=="boolean"||(v&&(!time(b.startTime)||!time(b.endTime)||b.startTime>=b.endTime))||(!v&&(b.startTime!=null||b.endTime!=null)))return fail("Проверьте день и рабочие часы.",400);await db.prepare("INSERT INTO weekly_schedule(weekday,is_working,start_time,end_time) VALUES(?,?,?,?) ON CONFLICT(weekday) DO UPDATE SET is_working=excluded.is_working,start_time=excluded.start_time,end_time=excluded.end_time").bind(Number(x[1]),v?1:0,v?b.startTime:null,v?b.endTime:null).run();return out({ok:true})}
 x=p.match(/^\/api\/admin\/exceptions\/(\d{4}-\d{2}-\d{2})$/);if(x&&m==="DELETE"){const d=new Date(x[1]+"T00:00:00Z");if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==x[1])return fail("Проверьте дату.",400);await db.prepare("DELETE FROM schedule_exceptions WHERE exception_date=?").bind(x[1]).run();return out({ok:true})}
 x=p.match(/^\/api\/admin\/exceptions\/(\d{4}-\d{2}-\d{2})$/);if(x&&m==="PUT"){const b=await body(req)||{},v=b.isWorking,n=b.note??"";if((()=>{const d=new Date(x[1]+"T00:00:00Z");return !Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==x[1]})()||typeof v!=="boolean"||typeof n!=="string"||n.length>160||(v&&(!time(b.startTime)||!time(b.endTime)||b.startTime>=b.endTime))||(!v&&(b.startTime!=null||b.endTime!=null)))return fail("Проверьте дату и часы исключения.",400);await db.prepare("INSERT INTO schedule_exceptions(exception_date,is_working,start_time,end_time,note) VALUES(?,?,?,?,?) ON CONFLICT(exception_date) DO UPDATE SET is_working=excluded.is_working,start_time=excluded.start_time,end_time=excluded.end_time,note=excluded.note").bind(x[1],v?1:0,v?b.startTime:null,v?b.endTime:null,n.trim()).run();return out({ok:true})}
@@ -75,10 +91,14 @@ async function notifyAdmins(env,message){
  const results=await Promise.all(ids.map(async chat_id=>{try{const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id,text:message,disable_web_page_preview:true})});return r.ok}catch{return false}}));
  return results.every(Boolean);
 }
+async function notifyClient(env,chatId,message){
+ if(!env.TELEGRAM_BOT_TOKEN||!/^\\d{1,20}$/.test(String(chatId||"")))return false;
+ try{const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:String(chatId),text:message,disable_web_page_preview:true})});return r.ok}catch{return false}
+}
 async function myBookings(req,env){
  const user=await verify(req.headers.get("X-Telegram-Init-Data"),env.TELEGRAM_BOT_TOKEN,Number(env.TELEGRAM_INIT_DATA_MAX_AGE||86400));
  if(!user)return fail("Откройте приложение через Telegram.",401);
- const q=await env.DB.prepare("SELECT b.id,b.client_name,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.telegram_user_id=? AND b.status IN ('pending','confirmed') ORDER BY b.starts_at LIMIT 50").bind(String(user.id)).all();
+ const q=await env.DB.prepare("SELECT b.id,b.client_name,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.telegram_user_id=? AND b.status IN ('pending','confirmed','rejected') ORDER BY b.starts_at DESC LIMIT 50").bind(String(user.id)).all();
  return out({bookings:q.results});
 }
 async function cancelBooking(req,env,id){
@@ -97,12 +117,12 @@ async function booking(req,env){
  const b=await body(req)||{},id=Number(b.serviceId),start=new Date(b.startsAt);
  if(!Number.isSafeInteger(id)||id<1||typeof b.name!=="string"||b.name.trim().length<2||b.name.trim().length>80||typeof b.phone!=="string"||b.phone.trim().length<7||b.phone.trim().length>30||typeof b.startsAt!=="string"||!Number.isFinite(start.getTime())||start.toISOString()!==b.startsAt)return fail("Проверьте услугу, имя, телефон и дату.",400);
  if(start.getTime()<=Date.now())return fail("Выберите время в будущем.",400);
- const db=env.DB,localStart=studioDate(start),localDate=localStart.toISOString().slice(0,10),localMinute=localStart.getUTCHours()*60+localStart.getUTCMinutes();
- if(localStart.getUTCSeconds()!==0||localStart.getUTCMilliseconds()!==0)return fail("Выберите время с шагом 30 минут.",400);
+ const db=env.DB,localStart=studioDateParts(start),localDate=studioDateKey(localStart),localMinute=localStart.hour*60+localStart.minute;
+ if(localStart.second!==0)return fail("Выберите время с шагом 30 минут.",400);
  const service=await db.prepare("SELECT id,duration_minutes FROM services WHERE id=? AND is_active=1").bind(id).first();
  if(!service)return fail("Эта услуга сейчас недоступна.",400);
- const end=new Date(start.getTime()+service.duration_minutes*60000),localEnd=studioDate(end),endMinute=localEnd.getUTCHours()*60+localEnd.getUTCMinutes();
- if(localEnd.toISOString().slice(0,10)!==localDate||localEnd.getUTCSeconds()!==0||localEnd.getUTCMilliseconds()!==0||endMinute<=localMinute)return fail("Услуга должна полностью помещаться в рабочий день.",409);
+ const end=new Date(start.getTime()+service.duration_minutes*60000),localEnd=studioDateParts(end),endMinute=localEnd.hour*60+localEnd.minute;
+ if(studioDateKey(localEnd)!==localDate||localEnd.second!==0||endMinute<=localMinute)return fail("Услуга должна полностью помещаться в рабочий день.",409);
  const clock=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
  const startTime=clock(localMinute),endTime=clock(endMinute),startIso=start.toISOString(),endIso=end.toISOString();
  const sql="INSERT INTO bookings(id,service_id,client_name,client_phone,starts_at,ends_at,status,telegram_user_id) SELECT ?,?,?,?,?,?,'pending',? WHERE EXISTS(SELECT 1 FROM services WHERE id=? AND is_active=1 AND duration_minutes=?) AND (EXISTS(SELECT 1 FROM schedule_exceptions WHERE exception_date=? AND is_working=1 AND ? >= start_time AND ? <= end_time AND (? - (CAST(substr(start_time,1,2) AS INTEGER)*60+CAST(substr(start_time,4,2) AS INTEGER))) % 30=0) OR (NOT EXISTS(SELECT 1 FROM schedule_exceptions WHERE exception_date=?) AND EXISTS(SELECT 1 FROM weekly_schedule WHERE weekday=((CAST(strftime('%w',?) AS INTEGER)+6)%7) AND is_working=1 AND ? >= start_time AND ? <= end_time AND (? - (CAST(substr(start_time,1,2) AS INTEGER)*60+CAST(substr(start_time,4,2) AS INTEGER))) % 30=0))) AND NOT EXISTS(SELECT 1 FROM bookings WHERE status IN ('pending','confirmed') AND starts_at<? AND ends_at>?) RETURNING id,starts_at,ends_at,status";
