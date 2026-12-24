@@ -21,16 +21,13 @@ class BookingSqliteTests(unittest.TestCase):
             "INSERT INTO services(id,name,price_rub,duration_minutes,is_active) VALUES(1,'Manicure',100,90,1)"
         )
         self.db.execute(
-            "INSERT INTO allowed_clients(telegram_user_id,client_name,is_allowed) VALUES('987654321','Test',1)"
-        )
-        self.db.execute(
             "UPDATE weekly_schedule SET is_working=1,start_time='10:00',end_time='18:00' WHERE weekday=0"
         )
 
     def tearDown(self):
         self.db.close()
 
-    def insert(self, booking_id, start_hour=10, start_minute=0, duration=90):
+    def insert(self, booking_id, start_hour=10, start_minute=0, duration=90, telegram_user_id="111222333"):
         start = f"2099-01-05T{start_hour:02d}:{start_minute:02d}:00.000Z"
         from datetime import datetime, timedelta
         start_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
@@ -40,8 +37,8 @@ class BookingSqliteTests(unittest.TestCase):
         end_dt = start_dt + timedelta(minutes=duration)
         end_time = f"{end_dt.hour:02d}:{end_dt.minute:02d}"
         args = (
-            booking_id, 1, "Test Client", "123456789", start, end, "987654321",
-            "987654321", 1, duration, "2099-01-05", start_time, end_time,
+            booking_id, 1, "Test Client", "123456789", start, end, telegram_user_id,
+            1, duration, "2099-01-05", start_time, end_time,
             local_minute, "2099-01-05", "2099-01-05", start_time, end_time,
             local_minute, end, start
         )
@@ -83,12 +80,18 @@ class BookingSqliteTests(unittest.TestCase):
         self.db.execute("UPDATE bookings SET status='cancelled' WHERE id='first'")
         self.assertIsNotNone(self.insert("after-cancel", 11, 0))
 
-    def test_disallowed_client_and_inactive_service_are_rejected(self):
-        self.db.execute("UPDATE allowed_clients SET is_allowed=0")
-        self.assertIsNone(self.insert("blocked-client"))
-        self.db.execute("UPDATE allowed_clients SET is_allowed=1")
+    def test_unlisted_client_can_book_but_inactive_service_is_rejected(self):
+        row = self.insert("unlisted-client", telegram_user_id="111222333")
+        self.assertIsNotNone(row)
+        saved_user = self.db.execute(
+            "SELECT telegram_user_id FROM bookings WHERE id='unlisted-client'"
+        ).fetchone()
+        self.assertEqual(saved_user[0], "111222333")
+        self.assertIsNone(self.db.execute(
+            "SELECT 1 FROM allowed_clients WHERE telegram_user_id='111222333'"
+        ).fetchone())
         self.db.execute("UPDATE services SET is_active=0")
-        self.assertIsNone(self.insert("inactive-service"))
+        self.assertIsNone(self.insert("inactive-service", telegram_user_id="444555666"))
 
 
 if __name__ == "__main__":
