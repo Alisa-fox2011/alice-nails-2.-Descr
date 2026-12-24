@@ -12,7 +12,7 @@ ALICE Cloudflare backend — free-tier setup
 10. Deploy the contents of worker.js as Worker source.
 11. Check https://YOUR-WORKER.workers.dev/api/health; expected JSON is {"ok":true,"service":"alice-nails-api"}.
 
-The ALICE page in the production-integration pull request is connected to this Worker API for services, availability, and the master workspace. The default `main` branch and live Pages site are not changed until that pull request is reviewed and merged. Keep `BOOKING_ENABLED=false`; booking remains intentionally unavailable. Before any future activation, add server-side checks against weekly hours and date exceptions, plus Telegram notifications to the master, then test the complete flow. No paid plan is needed for initial setup.
+The ALICE online-booking implementation is staged in pull request #20 and connects the page to this Worker API for services, availability, the master workspace, and booking requests. The staged Worker validates weekly hours and date exceptions, prevents overlapping bookings, and sends Telegram notifications to the master and client. The PR has passed its automated checks, but it is not merged and its Worker and Pages changes are not published to Production. Keep `BOOKING_ENABLED=false`; online booking remains intentionally unavailable. Before activation, the PR must be reviewed and merged, the separately staged D1 migration for the `rejected` booking status must be reviewed and explicitly approved before applying it to Production, and the complete flow must be verified against Production. Enable `BOOKING_ENABLED=true` only after those steps and a separate owner approval. No paid plan is needed for initial setup.
 
 
 ## Booking decisions — staged work only
