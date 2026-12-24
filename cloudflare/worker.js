@@ -23,7 +23,7 @@ if(url.pathname==="/api/admin/test-telegram"&&req.method==="POST"){
 }
 const db=env.DB,p=url.pathname,m=req.method;
 if(p==="/api/admin/overview"&&m==="GET"){const [s,w,e,c,b]=await Promise.all([db.prepare("SELECT id,name,price_rub,duration_minutes,is_active FROM services ORDER BY id").all(),db.prepare("SELECT weekday,is_working,start_time,end_time FROM weekly_schedule ORDER BY weekday").all(),db.prepare("SELECT exception_date,is_working,start_time,end_time,note FROM schedule_exceptions WHERE exception_date>=date('now') ORDER BY exception_date").all(),db.prepare("SELECT telegram_user_id,client_name,is_allowed,created_at FROM allowed_clients ORDER BY client_name,telegram_user_id").all(),db.prepare("SELECT b.id,b.client_name,b.client_phone,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.status IN ('pending','confirmed','rejected') ORDER BY b.starts_at DESC LIMIT 200").all()]);return out({bookingEnabled:env.BOOKING_ENABLED==="true",services:s.results,weeklySchedule:w.results,exceptions:e.results,clients:c.results,bookings:b.results})}
-let bm=p.match(/^\\/api\\/admin\\/bookings\\/([A-Za-z0-9-]+)$/);
+let bm=p.match(/^\/api\/admin\/bookings\/([A-Za-z0-9-]+)$/);
 if(bm&&m==="PATCH"){
  const b=await body(req)||{};
  if(!["confirm","reject"].includes(b.decision))return fail("Некорректное решение по заявке.",400);
