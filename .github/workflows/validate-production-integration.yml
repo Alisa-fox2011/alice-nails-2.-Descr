@@ -8,7 +8,10 @@ on:
     paths:
       - "index.html"
       - "cloudflare/worker.js"
+      - "cloudflare/schema.sql"
+      - "cloudflare/migrations/**"
       - "cloudflare/test/worker.production-integration.test.js"
+      - "cloudflare/test/booking_sqlite_test.py"
       - ".github/workflows/validate-production-integration.yml"
       - ".github/workflows/publish-alice-pages.yml"
       - ".github/workflows/preflight-alice-production.yml"
@@ -43,6 +46,8 @@ jobs:
         run: node --check cloudflare/worker.js
       - name: Run isolated API integration tests
         run: node --experimental-default-type=module --test cloudflare/test/worker.production-integration.test.js
+      - name: Run SQLite booking and migration safety tests
+        run: python3 -m unittest cloudflare.test.booking_sqlite_test -v
       - name: Extract and check page scripts and safety flags
         run: |
           node --input-type=module <<'NODE'
@@ -52,6 +57,8 @@ jobs:
           if (scripts.length < 2) throw new Error('Expected application script and ALICE integration script');
           scripts.forEach((script, index) => writeFileSync('/tmp/alice-page-' + index + '.js', script));
           const worker = readFileSync('cloudflare/worker.js', 'utf8');
+          const schema = readFileSync('cloudflare/schema.sql', 'utf8');
+          const migration = readFileSync('cloudflare/migrations/0002_booking_rejected_status.sql', 'utf8');
           const config = readFileSync('cloudflare/wrangler.toml', 'utf8');
           const deploy = readFileSync('.github/workflows/deploy-alice-api.yml', 'utf8');
           const preflight = readFileSync('.github/workflows/preflight-alice-production.yml', 'utf8');
@@ -71,6 +78,11 @@ jobs:
             ['shared service API used', html.includes("call('/api/services')")],
             ['calendar availability API used', html.includes('/api/availability?month=')],
             ['server-side booking flag guarded', worker.includes('env.BOOKING_ENABLED!=="true"')],
+            ['studio timezone uses Europe/Moscow IANA rules', worker.includes('STUDIO_TIME_ZONE="Europe/Moscow"') && html.includes("timeZone:'Europe/Moscow'")],
+            ['master booking decisions require pending status', worker.includes("UPDATE bookings SET status=? WHERE id=? AND status='pending'")],
+            ['rejected status is in schema and staged migration', schema.includes("CHECK(status IN('pending','confirmed','cancelled','rejected'))") && migration.includes("CHECK(status IN('pending','confirmed','cancelled','rejected'))')],
+            ['production booking flag remains false', config.includes('BOOKING_ENABLED = "false"')],
+            ['production deploy does not auto-apply D1 migrations', !deploy.includes('wrangler@4 d1 migrations apply')],
             ['availability endpoint present', worker.includes('u.pathname==="/api/availability"')],
             ['Telegram admin identity checked', worker.includes('adminIds.includes(String(user.id))')],
             ['service deletion deactivates', worker.includes('UPDATE services SET is_active=0 WHERE id=?')],
