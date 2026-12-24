@@ -80,7 +80,7 @@ jobs:
             ['server-side booking flag guarded', worker.includes('env.BOOKING_ENABLED!=="true"')],
             ['studio timezone uses Europe/Moscow IANA rules', worker.includes('STUDIO_TIME_ZONE="Europe/Moscow"') && html.includes("timeZone:'Europe/Moscow'")],
             ['master booking decisions require pending status', worker.includes("UPDATE bookings SET status=? WHERE id=? AND status='pending'")],
-            ['rejected status is in schema and staged migration', schema.includes("CHECK(status IN('pending','confirmed','cancelled','rejected'))") && migration.includes("CHECK(status IN('pending','confirmed','cancelled','rejected'))')],
+            ['rejected status is in schema and staged migration', schema.includes("CHECK(status IN('pending','confirmed','cancelled','rejected'))") && migration.includes("CHECK(status IN('pending','confirmed','cancelled','rejected'))")],
             ['production booking flag remains false', config.includes('BOOKING_ENABLED = "false"')],
             ['production deploy does not auto-apply D1 migrations', !deploy.includes('wrangler@4 d1 migrations apply')],
             ['availability endpoint present', worker.includes('u.pathname==="/api/availability"')],
