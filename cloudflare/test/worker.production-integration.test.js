@@ -125,7 +125,7 @@ test("availability returns schedule and keeps booking disabled", async () => {
   assert.deepEqual(data.busy, []);
 });
 
-test("availability booking lookup uses timezone-independent padded UTC month bounds", async () => {
+test("availability booking lookup uses Moscow studio month bounds regardless of client timezone", async () => {
   observedQueries.length = 0;
   const winter = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=-60"), env());
   assert.equal(winter.status, 200);
@@ -134,23 +134,17 @@ test("availability booking lookup uses timezone-independent padded UTC month bou
   const otherZone = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=300"), env());
   assert.equal(otherZone.status, 200);
   const otherBounds = observedQueries.find(q => q.sql.includes("FROM bookings")).args;
-  assert.deepEqual(winterBounds, ["2027-04-01T14:00:00.000Z", "2027-02-28T10:00:00.000Z"]);
+  assert.deepEqual(winterBounds, ["2027-03-31T21:00:00.000Z", "2027-02-28T21:00:00.000Z"]);
   assert.deepEqual(otherBounds, winterBounds);
 });
 
-test("availability rejects malformed month and timezone values", async () => {
+test("availability rejects malformed months and ignores client timezone values", async () => {
   const badMonth = await worker.fetch(new Request("https://api.example/api/availability?month=2026-13&tzOffset=-180"), env());
-  const badZone = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=9999"), env());
   assert.equal(badMonth.status, 400);
-  assert.equal(badZone.status, 400);
-  const belowRange = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-841"), env());
-  const aboveRange = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=721"), env());
-  const minValid = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=-840"), env());
-  const maxValid = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=720"), env());
-  assert.equal(belowRange.status, 400);
-  assert.equal(aboveRange.status, 400);
-  assert.equal(minValid.status, 200);
-  assert.equal(maxValid.status, 200);
+  for (const tzOffset of ["9999", "-841", "721", "-840", "720", "not-a-number"]) {
+    const response = await worker.fetch(new Request("https://api.example/api/availability?month=2026-12&tzOffset=" + encodeURIComponent(tzOffset)), env());
+    assert.equal(response.status, 200, "tzOffset must not affect Moscow-based availability");
+  }
 });
 
 test("master overview is unavailable until Telegram credentials are configured", async () => {
