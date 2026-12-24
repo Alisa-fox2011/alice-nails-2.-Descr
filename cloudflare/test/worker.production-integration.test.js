@@ -392,7 +392,7 @@ test("any authenticated Telegram user can request a booking; service, schedule a
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Telegram-Init-Data": signedInitData(token, 987654321)
+      "X-Telegram-Init-Data": signedInitData(token, 111222333)
     },
     body: JSON.stringify({
       serviceId: 1, name: "Тестовый клиент", phone: "123456789",
@@ -409,6 +409,7 @@ test("any authenticated Telegram user can request a booking; service, schedule a
   const insert = observedQueries.find(q => q.sql.includes("INSERT INTO bookings"));
   assert.ok(insert, "booking must be created with one INSERT statement");
   assert.doesNotMatch(insert.sql, /allowed_clients/);
+  assert.equal(insert.args[6], "111222333", "an unlisted Telegram user ID must be accepted");
   assert.match(insert.sql, /FROM services WHERE id=\? AND is_active=1 AND duration_minutes=\?/);
   assert.match(insert.sql, /FROM schedule_exceptions/);
   assert.match(insert.sql, /FROM weekly_schedule/);
