@@ -9,6 +9,7 @@ on:
       - "index.html"
       - "cloudflare/worker.js"
       - "cloudflare/test/worker.production-integration.test.js"
+      - "cloudflare/test/booking_sqlite_test.py"
       - ".github/workflows/validate-production-integration.yml"
       - ".github/workflows/publish-alice-pages.yml"
       - ".github/workflows/preflight-alice-production.yml"
@@ -43,6 +44,12 @@ jobs:
         run: node --check cloudflare/worker.js
       - name: Run isolated API integration tests
         run: node --experimental-default-type=module --test cloudflare/test/worker.production-integration.test.js
+      - name: Set up Python for SQLite safety tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run real SQLite booking safety tests
+        run: python3 -m unittest cloudflare.test.booking_sqlite_test -v
       - name: Extract and check page scripts and safety flags
         run: |
           node --input-type=module <<'NODE'
