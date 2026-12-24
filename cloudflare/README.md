@@ -13,3 +13,8 @@ ALICE Cloudflare backend — free-tier setup
 11. Check https://YOUR-WORKER.workers.dev/api/health; expected JSON is {"ok":true,"service":"alice-nails-api"}.
 
 The ALICE page in the production-integration pull request is connected to this Worker API for services, availability, and the master workspace. The default `main` branch and live Pages site are not changed until that pull request is reviewed and merged. Keep `BOOKING_ENABLED=false`; booking remains intentionally unavailable. Before any future activation, add server-side checks against weekly hours and date exceptions, plus Telegram notifications to the master, then test the complete flow. No paid plan is needed for initial setup.
+
+
+## Booking decisions — staged work only
+
+The pending migration `migrations/0002_booking_rejected_status.sql` rebuilds the bookings status constraint to allow `rejected`, while preserving existing rows and indexes. It is included for review and local SQLite tests only. Do not apply it to the live D1 database until it has been reviewed and separately approved. Production booking remains disabled (`BOOKING_ENABLED=false`).
