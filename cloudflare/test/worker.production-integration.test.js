@@ -28,6 +28,8 @@ function fakeDb(options = {}) {
           if (sql.includes("SELECT id,duration_minutes FROM services")) return options.service || { id: 1, duration_minutes: 90 };
           if (sql.includes("SELECT is_allowed FROM allowed_clients")) return { is_allowed: 1 };
           if (sql.includes("INSERT INTO bookings")) return options.bookingResult || null;
+          if (sql.includes("SELECT b.id,b.telegram_user_id,b.starts_at,s.name AS service_name FROM bookings")) return options.bookingForDecision || null;
+          if (sql.includes("UPDATE bookings SET status=? WHERE id=? AND status='pending'")) return options.decisionResult || null;
           if (sql.includes("UPDATE bookings SET status='cancelled'")) return options.cancelledBooking || null;
           if (sql.includes("SELECT s.name FROM bookings")) return { name: "Маникюр" };
           if (sql.includes("UPDATE allowed_clients SET is_allowed")) {
@@ -49,7 +51,8 @@ function fakeDb(options = {}) {
           if (sql.includes("exception_date>=date('now')")) return { results: Array.from({ length: 120 }, (_, i) => ({ exception_date: "2027-01-" + String((i % 28) + 1).padStart(2, "0"), is_working: 0, start_time: null, end_time: null, note: "" })) };
           if (sql.includes("FROM schedule_exceptions")) return { results: [] };
           if (sql.includes("FROM allowed_clients")) return { results: [{ telegram_user_id: "987654321", client_name: "Тестовый клиент", is_allowed: 1, created_at: "2026-12-11" }] };
-          if (sql.includes("FROM bookings")) return { results: [] };
+          if (sql.includes("FROM bookings b JOIN services") && sql.includes("telegram_user_id=?")) return { results: options.myBookings || [] };
+          if (sql.includes("FROM bookings")) return { results: options.bookings || [] };
           return { results: [] };
         }
       };
@@ -523,6 +526,104 @@ test("authenticated client can retrieve only their own active bookings", async (
   assert.deepEqual(await response.json(), { bookings: [] });
   const query = observedQueries.find(q => q.sql.includes("FROM bookings b JOIN services"));
   assert.deepEqual(query.args, ["987654321"]);
+});
+
+
+test("master can confirm a pending booking and notify its Telegram client", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  });
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/bookings/booking-123", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": signedInitData(token, 123456789) },
+    body: JSON.stringify({ decision: "confirm" })
+  }), {
+    ...env(), DB: fakeDb({
+      bookingForDecision: { id: "booking-123", telegram_user_id: "987654321", starts_at: "2099-01-05T10:00:00.000Z", service_name: "Маникюр" },
+      decisionResult: { id: "booking-123", status: "confirmed" }
+    }),
+    TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789", TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, booking: { id: "booking-123", status: "confirmed" }, notificationSent: true });
+  const update = observedQueries.find(q => q.sql.includes("UPDATE bookings SET status=? WHERE id=? AND status='pending'"));
+  assert.deepEqual(update.args, ["confirmed", "booking-123"]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].chat_id, "987654321");
+  assert.match(calls[0].text, /подтверждена/);
+});
+
+test("master can reject a pending booking and notify its Telegram client", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  });
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/bookings/booking-456", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": signedInitData(token, 123456789) },
+    body: JSON.stringify({ decision: "reject" })
+  }), {
+    ...env(), DB: fakeDb({
+      bookingForDecision: { id: "booking-456", telegram_user_id: "987654321", starts_at: "2099-01-05T10:00:00.000Z", service_name: "Маникюр" },
+      decisionResult: { id: "booking-456", status: "rejected" }
+    }),
+    TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789", TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, booking: { id: "booking-456", status: "rejected" }, notificationSent: true });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].chat_id, "987654321");
+  assert.match(calls[0].text, /не смог подтвердить/);
+});
+
+test("a booking decision cannot be applied twice", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/bookings/booking-123", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": signedInitData(token, 123456789) },
+    body: JSON.stringify({ decision: "confirm" })
+  }), {
+    ...env(), DB: fakeDb({
+      bookingForDecision: { id: "booking-123", telegram_user_id: "987654321", starts_at: "2099-01-05T10:00:00.000Z", service_name: "Маникюр" },
+      decisionResult: null
+    }),
+    TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789", TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 409);
+});
+
+test("invalid booking decisions are rejected before updating D1", async () => {
+  observedQueries.length = 0;
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/bookings/booking-123", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": signedInitData(token, 123456789) },
+    body: JSON.stringify({ decision: "cancel" })
+  }), {
+    ...env(), TELEGRAM_BOT_TOKEN: token, ADMIN_TELEGRAM_USER_ID: "123456789", TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 400);
+  assert.equal(observedQueries.some(q => q.sql?.includes("UPDATE bookings SET status=?")), false);
+});
+
+test("client booking history includes rejected requests", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/my-bookings", {
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
+  }), {
+    ...env(), DB: fakeDb({ myBookings: [{ id: "booking-123", status: "rejected", service_name: "Маникюр" }] }),
+    TELEGRAM_BOT_TOKEN: token, TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.bookings[0].status, "rejected");
+  const query = observedQueries.find(q => q.sql?.includes("FROM bookings b JOIN services") && q.sql.includes("telegram_user_id=?"));
+  assert.match(query.sql, /'rejected'/);
 });
 
 test("master overview includes active bookings for the master workspace", async () => {
