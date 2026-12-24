@@ -387,7 +387,7 @@ test("additional master Telegram ID is accepted from the private allowlist varia
 });
 
 
-test("booking creation checks Telegram access, current service, effective schedule and overlap in one atomic insert", async (t) => {
+test("any authenticated Telegram client can book without the master client allowlist", async (t) => {
   t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
   observedQueries.length = 0;
   const token = "test-alice-bot-token";
@@ -414,15 +414,15 @@ test("booking creation checks Telegram access, current service, effective schedu
   assert.deepEqual(await response.json(), { booking: result });
   const insert = observedQueries.find(q => q.sql.includes("INSERT INTO bookings"));
   assert.ok(insert, "booking must be created with one INSERT statement");
-  assert.match(insert.sql, /FROM allowed_clients WHERE telegram_user_id=\? AND is_allowed=1/);
+  assert.doesNotMatch(insert.sql, /allowed_clients/);
   assert.match(insert.sql, /FROM services WHERE id=\? AND is_active=1 AND duration_minutes=\?/);
   assert.match(insert.sql, /FROM schedule_exceptions/);
   assert.match(insert.sql, /FROM weekly_schedule/);
   assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM schedule_exceptions/);
   assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM bookings WHERE status IN/);
-  assert.deepEqual(insert.args.slice(7, 10), ["987654321", 1, 90]);
-  assert.equal(insert.args[10], "2099-01-05");
-  assert.equal(insert.args[12], "11:30");
+  assert.deepEqual(insert.args.slice(7, 9), [1, 90]);
+  assert.equal(insert.args[9], "2099-01-05");
+  assert.equal(insert.args[11], "11:30");
 });
 
 test("booking rejects a missing or invalid client timezone before database writes", async () => {
