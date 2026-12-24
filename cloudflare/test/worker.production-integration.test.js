@@ -128,7 +128,7 @@ test("availability returns schedule and keeps booking disabled", async () => {
   assert.deepEqual(data.busy, []);
 });
 
-test("availability booking lookup uses Karelia local month bounds in UTC", async () => {
+test("availability booking lookup uses Moscow studio month bounds in UTC", async () => {
   observedQueries.length = 0;
   const winter = await worker.fetch(new Request("https://api.example/api/availability?month=2027-03&tzOffset=-60"), env());
   assert.equal(winter.status, 200);
