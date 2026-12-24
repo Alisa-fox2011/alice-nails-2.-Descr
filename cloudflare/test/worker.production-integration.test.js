@@ -385,7 +385,8 @@ test("any authenticated Telegram user can request a booking; service, schedule a
   t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
   observedQueries.length = 0;
   const token = "test-alice-bot-token";
-  const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
+  // 10:00 in Moscow (UTC+3) is 07:00Z, regardless of the client's device timezone.
+  const startsAt = "2099-01-05T07:00:00.000Z";
   const end = new Date(Date.parse(startsAt) + 90 * 60000).toISOString();
   const result = { id: "booking-test", starts_at: startsAt, ends_at: end, status: "pending" };
   const response = await worker.fetch(new Request("https://api.example/api/bookings", {
@@ -395,8 +396,7 @@ test("any authenticated Telegram user can request a booking; service, schedule a
       "X-Telegram-Init-Data": signedInitData(token, 111222333)
     },
     body: JSON.stringify({
-      serviceId: 1, name: "Тестовый клиент", phone: "123456789",
-      startsAt, tzOffset: 0
+      serviceId: 1, name: "Тестовый клиент", phone: "123456789", startsAt
     })
   }), {
     DB: fakeDb({ bookingResult: result }),
@@ -410,36 +410,41 @@ test("any authenticated Telegram user can request a booking; service, schedule a
   assert.ok(insert, "booking must be created with one INSERT statement");
   assert.doesNotMatch(insert.sql, /allowed_clients/);
   assert.equal(insert.args[6], "111222333", "an unlisted Telegram user ID must be accepted");
-  assert.match(insert.sql, /FROM services WHERE id=\? AND is_active=1 AND duration_minutes=\?/);
+  assert.match(insert.sql, /FROM services WHERE id=\\? AND is_active=1 AND duration_minutes=\\?/);
   assert.match(insert.sql, /FROM schedule_exceptions/);
   assert.match(insert.sql, /FROM weekly_schedule/);
-  assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM schedule_exceptions/);
-  assert.match(insert.sql, /NOT EXISTS\(SELECT 1 FROM bookings WHERE status IN/);
+  assert.match(insert.sql, /NOT EXISTS\\(SELECT 1 FROM schedule_exceptions/);
+  assert.match(insert.sql, /NOT EXISTS\\(SELECT 1 FROM bookings WHERE status IN/);
   assert.deepEqual(insert.args.slice(7, 9), [1, 90]);
   assert.equal(insert.args[9], "2099-01-05");
+  assert.equal(insert.args[10], "10:00");
   assert.equal(insert.args[11], "11:30");
 });
 
-test("booking rejects a missing or invalid client timezone before database writes", async () => {
-  observedQueries.length = 0;
+test("booking schedule validation always uses Moscow time, not client timezone offsets", async () => {
   const token = "test-alice-bot-token";
+  const startsAt = "2099-01-05T07:00:00.000Z";
   const headers = {
     "Content-Type": "application/json",
     "X-Telegram-Init-Data": signedInitData(token, 987654321)
   };
-  const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
-  for (const tzOffset of [undefined, 900, -900, 1.5]) {
+  for (const tzOffset of [undefined, -420, 0, 180, 900]) {
+    observedQueries.length = 0;
     const body = { serviceId: 1, name: "Тест", phone: "1234567", startsAt };
     if (tzOffset !== undefined) body.tzOffset = tzOffset;
     const response = await worker.fetch(new Request("https://api.example/api/bookings", {
       method: "POST", headers, body: JSON.stringify(body)
     }), {
-      DB: fakeDb(), BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token,
+      DB: fakeDb({ bookingResult: { id: "booking-test", starts_at: startsAt, ends_at: "2099-01-05T08:30:00.000Z", status: "pending" } }),
+      BOOKING_ENABLED: "true", TELEGRAM_BOT_TOKEN: token,
       TELEGRAM_INIT_DATA_MAX_AGE: "3600"
     });
-    assert.equal(response.status, 400);
+    assert.equal(response.status, 201);
+    const insert = observedQueries.find(q => q.sql.includes("INSERT INTO bookings"));
+    assert.equal(insert.args[9], "2099-01-05");
+    assert.equal(insert.args[10], "10:00");
+    assert.equal(insert.args[11], "11:30");
   }
-  assert.equal(observedQueries.some(q => q.sql?.includes("INSERT INTO bookings")), false);
 });
 
 test("booking returns conflict when the atomic schedule or overlap guard rejects the slot", async () => {
