@@ -120,7 +120,7 @@ jobs:
           fi
           npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-bookmark.txt
           cat /tmp/alice-d1-bookmark.txt
-          bookmark_line="$(grep -Eo "current bookmark is '[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{32}'" /tmp/alice-d1-bookmark.txt | head -n 1 || true)"
+          bookmark_line="$(grep -Eo "current bookmark is '[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}'" /tmp/alice-d1-bookmark.txt | head -n 1 || true)"
           bookmark="${bookmark_line#*\'}"
           bookmark="${bookmark%\'}"
           if [ -z "$bookmark" ]; then
@@ -138,13 +138,11 @@ jobs:
           npx --yes wrangler@4 d1 migrations list alice-nails-db --remote --config=./wrangler.toml > /tmp/alice-d1-migrations.txt
           cat /tmp/alice-d1-migrations.txt
           mapfile -t pending < <(grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\.sql' /tmp/alice-d1-migrations.txt | sort -u || true)
-          if [ "${#pending[@]}" -eq 0 ]; then
-            echo "No unapplied migration files reported."
-          elif [ "${#pending[@]}" -eq 1 ] && [ "${pending[0]}" = "0002_booking_rejected_status.sql" ]; then
+          if [ "${#pending[@]}" -eq 1 ] && [ "${pending[0]}" = "0002_booking_rejected_status.sql" ]; then
             echo "Only the reviewed ALICE rejected-status migration is pending."
           else
-            echo "Unexpected pending migrations; refusing Production changes."
-            printf 'Pending: %s\n' "${pending[@]}"
+            echo "Expected exactly 0002_booking_rejected_status.sql as the sole pending migration; refusing Production changes."
+            printf 'Detected pending migrations: %s\n' "${pending[@]}"
             exit 1
           fi
 
