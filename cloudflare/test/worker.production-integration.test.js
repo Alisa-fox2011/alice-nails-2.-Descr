@@ -413,8 +413,8 @@ test("any authenticated Telegram user can request a booking; service, schedule a
   assert.match(insert.sql, /FROM services WHERE id=\\? AND is_active=1 AND duration_minutes=\\?/);
   assert.match(insert.sql, /FROM schedule_exceptions/);
   assert.match(insert.sql, /FROM weekly_schedule/);
-  assert.match(insert.sql, /NOT EXISTS\\(SELECT 1 FROM schedule_exceptions/);
-  assert.match(insert.sql, /NOT EXISTS\\(SELECT 1 FROM bookings WHERE status IN/);
+  assert.ok(insert.sql.includes("NOT EXISTS(SELECT 1 FROM schedule_exceptions"));
+  assert.ok(insert.sql.includes("NOT EXISTS(SELECT 1 FROM bookings WHERE status IN"));
   assert.deepEqual(insert.args.slice(7, 9), [1, 90]);
   assert.equal(insert.args[9], "2099-01-05");
   assert.equal(insert.args[10], "10:00");
