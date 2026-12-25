@@ -61,7 +61,7 @@ jobs:
         run: |
           npx --yes wrangler@4 d1 info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-info.txt
           cat /tmp/alice-d1-info.txt
-          if ! grep -Eiq 'version:[[:space:]]*production' /tmp/alice-d1-info.txt; then
+          if ! grep -Eiq 'version[[:space:]]+production' /tmp/alice-d1-info.txt; then
             echo "D1 is not confirmed on the Production storage subsystem; refusing migration."
             exit 1
           fi
