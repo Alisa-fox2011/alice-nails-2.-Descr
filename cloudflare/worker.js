@@ -17,7 +17,21 @@ if(url.pathname==="/api/admin/test-telegram"&&req.method==="POST"){
  return sent===recipients.length?out({sent:true,recipients:sent}):out({sent:false,recipients:sent,total:recipients.length},502);
 }
 const db=env.DB,p=url.pathname,m=req.method;
-if(p==="/api/admin/overview"&&m==="GET"){const [s,w,e,c,b]=await Promise.all([db.prepare("SELECT id,name,price_rub,duration_minutes,is_active FROM services ORDER BY id").all(),db.prepare("SELECT weekday,is_working,start_time,end_time FROM weekly_schedule ORDER BY weekday").all(),db.prepare("SELECT exception_date,is_working,start_time,end_time,note FROM schedule_exceptions WHERE exception_date>=date('now') ORDER BY exception_date").all(),db.prepare("SELECT telegram_user_id,client_name,is_allowed,created_at FROM allowed_clients ORDER BY client_name,telegram_user_id").all(),db.prepare("SELECT b.id,b.client_name,b.client_phone,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.status IN ('pending','confirmed') ORDER BY b.starts_at LIMIT 200").all()]);return out({bookingEnabled:env.BOOKING_ENABLED==="true",services:s.results,weeklySchedule:w.results,exceptions:e.results,clients:c.results,bookings:b.results})}
+if(p==="/api/admin/overview"&&m==="GET"){const [s,w,e,c,b]=await Promise.all([db.prepare("SELECT id,name,price_rub,duration_minutes,is_active FROM services ORDER BY id").all(),db.prepare("SELECT weekday,is_working,start_time,end_time FROM weekly_schedule ORDER BY weekday").all(),db.prepare("SELECT exception_date,is_working,start_time,end_time,note FROM schedule_exceptions WHERE exception_date>=date('now') ORDER BY exception_date").all(),db.prepare("SELECT telegram_user_id,client_name,is_allowed,created_at FROM allowed_clients ORDER BY client_name,telegram_user_id").all(),db.prepare("SELECT b.id,b.client_name,b.client_phone,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.status IN ('pending','confirmed','rejected') ORDER BY b.starts_at DESC LIMIT 200").all()]);return out({bookingEnabled:env.BOOKING_ENABLED==="true",services:s.results,weeklySchedule:w.results,exceptions:e.results,clients:c.results,bookings:b.results})}
+let bm=p.match(/^\\/api\\/admin\\/bookings\\/([A-Za-z0-9-]+)$/);
+if(bm&&m==="PATCH"){
+ const decision=(await body(req)||{}).decision;
+ if(!["confirm","reject"].includes(decision))return fail("Некорректное решение по заявке.",400);
+ const id=bm[1],current=await db.prepare("SELECT b.id,b.telegram_user_id,b.starts_at,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.id=? AND b.status='pending'").bind(id).first();
+ if(!current)return fail("Заявка не найдена или уже обработана.",409);
+ const status=decision==="confirm"?"confirmed":"rejected";
+ const updated=await db.prepare("UPDATE bookings SET status=? WHERE id=? AND status='pending' RETURNING id,status").bind(status,id).first();
+ if(!updated)return fail("Заявка уже обработана. Обновите список.",409);
+ const when=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"long",timeStyle:"short"}).format(new Date(current.starts_at));
+ const message=decision==="confirm"?"Ваша запись в ALICE подтверждена.\\nУслуга: "+current.service_name+"\\nДата и время: "+when:"К сожалению, мастер не смог подтвердить вашу запись в ALICE.\\nУслуга: "+current.service_name+"\\nДата и время: "+when+"\\nСвяжитесь с мастером, чтобы выбрать другое время.";
+ const notificationSent=await notifyClient(env,current.telegram_user_id,message);
+ return out({ok:true,booking:updated,notificationSent});
+}
 let x=p.match(/^\/api\/admin\/weekly-schedule\/([0-6])$/);if(x&&m==="PUT"){const b=await body(req)||{},v=b.isWorking;if(typeof v!=="boolean"||(v&&(!time(b.startTime)||!time(b.endTime)||b.startTime>=b.endTime))||(!v&&(b.startTime!=null||b.endTime!=null)))return fail("Проверьте день и рабочие часы.",400);await db.prepare("INSERT INTO weekly_schedule(weekday,is_working,start_time,end_time) VALUES(?,?,?,?) ON CONFLICT(weekday) DO UPDATE SET is_working=excluded.is_working,start_time=excluded.start_time,end_time=excluded.end_time").bind(Number(x[1]),v?1:0,v?b.startTime:null,v?b.endTime:null).run();return out({ok:true})}
 x=p.match(/^\/api\/admin\/exceptions\/(\d{4}-\d{2}-\d{2})$/);if(x&&m==="DELETE"){const d=new Date(x[1]+"T00:00:00Z");if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==x[1])return fail("Проверьте дату.",400);await db.prepare("DELETE FROM schedule_exceptions WHERE exception_date=?").bind(x[1]).run();return out({ok:true})}
 x=p.match(/^\/api\/admin\/exceptions\/(\d{4}-\d{2}-\d{2})$/);if(x&&m==="PUT"){const b=await body(req)||{},v=b.isWorking,n=b.note??"";if((()=>{const d=new Date(x[1]+"T00:00:00Z");return !Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==x[1]})()||typeof v!=="boolean"||typeof n!=="string"||n.length>160||(v&&(!time(b.startTime)||!time(b.endTime)||b.startTime>=b.endTime))||(!v&&(b.startTime!=null||b.endTime!=null)))return fail("Проверьте дату и часы исключения.",400);await db.prepare("INSERT INTO schedule_exceptions(exception_date,is_working,start_time,end_time,note) VALUES(?,?,?,?,?) ON CONFLICT(exception_date) DO UPDATE SET is_working=excluded.is_working,start_time=excluded.start_time,end_time=excluded.end_time,note=excluded.note").bind(x[1],v?1:0,v?b.startTime:null,v?b.endTime:null,n.trim()).run();return out({ok:true})}
@@ -73,10 +87,14 @@ async function notifyAdmins(env,message){
  const results=await Promise.all(ids.map(async chat_id=>{try{const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id,text:message,disable_web_page_preview:true})});return r.ok}catch{return false}}));
  return results.every(Boolean);
 }
+async function notifyClient(env,chatId,message){
+ if(!env.TELEGRAM_BOT_TOKEN||!/^\\d{1,20}$/.test(String(chatId||"")))return false;
+ try{const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:String(chatId),text:message,disable_web_page_preview:true})});return r.ok}catch{return false}
+}
 async function myBookings(req,env){
  const user=await verify(req.headers.get("X-Telegram-Init-Data"),env.TELEGRAM_BOT_TOKEN,Number(env.TELEGRAM_INIT_DATA_MAX_AGE||86400));
  if(!user)return fail("Откройте приложение через Telegram.",401);
- const q=await env.DB.prepare("SELECT b.id,b.client_name,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.telegram_user_id=? AND b.status IN ('pending','confirmed') ORDER BY b.starts_at LIMIT 50").bind(String(user.id)).all();
+ const q=await env.DB.prepare("SELECT b.id,b.client_name,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.telegram_user_id=? AND b.status IN ('pending','confirmed','rejected') ORDER BY b.starts_at DESC LIMIT 50").bind(String(user.id)).all();
  return out({bookings:q.results});
 }
 async function cancelBooking(req,env,id){
