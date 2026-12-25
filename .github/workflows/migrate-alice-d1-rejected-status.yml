@@ -61,28 +61,19 @@ jobs:
         run: |
           npx --yes wrangler@4 d1 info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-info.txt
           cat /tmp/alice-d1-info.txt
-          if ! grep -Eiq 'version[[:space:]]+production' /tmp/alice-d1-info.txt; then
+          if ! grep -Eiq 'version:[[:space:]]*production' /tmp/alice-d1-info.txt; then
             echo "D1 is not confirmed on the Production storage subsystem; refusing migration."
             exit 1
           fi
-          npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml --json > /tmp/alice-d1-bookmark.json
-          node --input-type=module <<'NODE'
-          import { readFileSync, appendFileSync } from 'node:fs';
-          const data = JSON.parse(readFileSync('/tmp/alice-d1-bookmark.json', 'utf8'));
-          const findBookmark = value => {
-            if (!value || typeof value !== 'object') return null;
-            if (typeof value.bookmark === 'string') return value.bookmark;
-            for (const child of Object.values(value)) {
-              const found = findBookmark(child);
-              if (found) return found;
-            }
-            return null;
-          };
-          const bookmark = findBookmark(data);
-          if (!bookmark) throw new Error('Could not capture a pre-migration Time Travel bookmark');
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Pre-migration D1 Time Travel bookmark: `' + bookmark + '`\n');
-          console.log('Pre-migration Time Travel bookmark captured:', bookmark);
-          NODE
+          npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-bookmark.txt
+          cat /tmp/alice-d1-bookmark.txt
+          bookmark="$(grep -Eo '[0-9a-f]{8}-[0-9a-f-]{20,}' /tmp/alice-d1-bookmark.txt | head -n 1)"
+          if [ -z "$bookmark" ]; then
+            echo "Could not capture a pre-migration Time Travel bookmark; refusing migration."
+            exit 1
+          fi
+          echo "Pre-migration D1 Time Travel bookmark: $bookmark" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pre-migration Time Travel bookmark captured."
 
       - name: Confirm only the intended migration is pending
         working-directory: cloudflare
@@ -136,10 +127,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
         run: |
-          if grep -Eq '[0-9]{4}_' /tmp/alice-d1-migrations.txt; then
+          if grep -Fq '0002_booking_rejected_status.sql' /tmp/alice-d1-migrations.txt; then
             npx --yes wrangler@4 d1 migrations apply alice-nails-db --remote --config=./wrangler.toml --force
           else
-            echo "Migration already applied; no SQL changes needed."
+            echo "The reviewed migration is not listed as pending; no SQL changes needed."
           fi
 
       - name: Verify schema, data preservation, references, and booking flag
