@@ -10,6 +10,8 @@ on:
       - "cloudflare/worker.js"
       - "cloudflare/test/worker.production-integration.test.js"
       - "cloudflare/test/booking_sqlite_test.py"
+      - "cloudflare/migrations/**"
+      - ".github/workflows/migrate-alice-d1-rejected-status.yml"
       - ".github/workflows/validate-production-integration.yml"
       - ".github/workflows/publish-alice-pages.yml"
       - ".github/workflows/preflight-alice-production.yml"
@@ -24,6 +26,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Validate guarded migration workflow YAML
+        run: ruby -e "require 'yaml'; YAML.load_file('.github/workflows/migrate-alice-d1-rejected-status.yml', aliases: true); puts 'Migration workflow YAML parsed successfully.'"
       - name: Build Pages site without deploying
         uses: actions/jekyll-build-pages@v1
         with:
