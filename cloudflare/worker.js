@@ -28,7 +28,7 @@ if(bm&&m==="PATCH"){
  const updated=await db.prepare("UPDATE bookings SET status=? WHERE id=? AND status='pending' RETURNING id,status").bind(status,id).first();
  if(!updated)return fail("Заявка уже обработана. Обновите список.",409);
  const when=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"long",timeStyle:"short"}).format(new Date(current.starts_at));
- const message=decision==="confirm"?"Ваша запись в ALICE подтверждена.\\nУслуга: "+current.service_name+"\nДата и время: "+when:"К сожалению, мастер не смог подтвердить вашу запись в ALICE.\\nУслуга: "+current.service_name+"\nДата и время: "+when+"\nСвяжитесь с мастером, чтобы выбрать другое время.";
+ const message=decision==="confirm"?"Ваша запись в ALICE подтверждена.\nУслуга: "+current.service_name+"\nДата и время: "+when:"К сожалению, мастер не смог подтвердить вашу запись в ALICE.\nУслуга: "+current.service_name+"\nДата и время: "+when+"\nСвяжитесь с мастером, чтобы выбрать другое время.";
  const notificationSent=await notifyClient(env,current.telegram_user_id,message);
  return out({ok:true,booking:updated,notificationSent});
 }
