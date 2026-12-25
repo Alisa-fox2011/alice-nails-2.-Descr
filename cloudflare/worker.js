@@ -93,13 +93,13 @@ async function booking(req,env){
  const user=await verify(req.headers.get("X-Telegram-Init-Data"),env.TELEGRAM_BOT_TOKEN,Number(env.TELEGRAM_INIT_DATA_MAX_AGE||86400));
  if(!user)return fail("Откройте запись через Telegram.",401);
  const b=await body(req)||{},id=Number(b.serviceId),start=new Date(b.startsAt),offset=b.tzOffset;
- if(!Number.isSafeInteger(id)||id<1||typeof b.name!=="string"||b.name.trim().length<2||b.name.trim().length>80||typeof b.phone!=="string"||b.phone.trim().length<7||b.phone.trim().length>30||typeof b.startsAt!=="string"||!Number.isFinite(start.getTime())||start.toISOString()!==b.startsAt||!Number.isInteger(offset)||offset< -840||offset>720)return fail("Проверьте услугу, имя, телефон, дату и часовой пояс.",400);
+ if(!Number.isSafeInteger(id)||id<1||typeof b.name!=="string"||b.name.trim().length<2||b.name.trim().length>80||typeof b.phone!=="string"||b.phone.trim().length<7||b.phone.trim().length>30||typeof b.startsAt!=="string"||!Number.isFinite(start.getTime())||start.toISOString()!==b.startsAt)return fail("Проверьте услугу, имя, телефон, дату и часовой пояс.",400);
  if(start.getTime()<=Date.now())return fail("Выберите время в будущем.",400);
- const db=env.DB,localStart=new Date(start.getTime()-offset*60000),localDate=localStart.toISOString().slice(0,10),localMinute=localStart.getUTCHours()*60+localStart.getUTCMinutes();
+ const db=env.DB,localStart=new Date(start.getTime()+180*60000),localDate=localStart.toISOString().slice(0,10),localMinute=localStart.getUTCHours()*60+localStart.getUTCMinutes();
  if(localStart.getUTCSeconds()!==0||localStart.getUTCMilliseconds()!==0)return fail("Выберите время с шагом 30 минут.",400);
  const service=await db.prepare("SELECT id,duration_minutes FROM services WHERE id=? AND is_active=1").bind(id).first();
  if(!service)return fail("Эта услуга сейчас недоступна.",400);
- const end=new Date(start.getTime()+service.duration_minutes*60000),localEnd=new Date(end.getTime()-offset*60000),endMinute=localEnd.getUTCHours()*60+localEnd.getUTCMinutes();
+ const end=new Date(start.getTime()+service.duration_minutes*60000),localEnd=new Date(end.getTime()+180*60000),endMinute=localEnd.getUTCHours()*60+localEnd.getUTCMinutes();
  if(localEnd.toISOString().slice(0,10)!==localDate||localEnd.getUTCSeconds()!==0||localEnd.getUTCMilliseconds()!==0||endMinute<=localMinute)return fail("Услуга должна полностью помещаться в рабочий день.",409);
  const clock=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
  const startTime=clock(localMinute),endTime=clock(endMinute),startIso=start.toISOString(),endIso=end.toISOString();
