@@ -18,7 +18,7 @@ if(url.pathname==="/api/admin/test-telegram"&&req.method==="POST"){
 }
 const db=env.DB,p=url.pathname,m=req.method;
 if(p==="/api/admin/overview"&&m==="GET"){const [s,w,e,c,b]=await Promise.all([db.prepare("SELECT id,name,price_rub,duration_minutes,is_active FROM services ORDER BY id").all(),db.prepare("SELECT weekday,is_working,start_time,end_time FROM weekly_schedule ORDER BY weekday").all(),db.prepare("SELECT exception_date,is_working,start_time,end_time,note FROM schedule_exceptions WHERE exception_date>=date('now') ORDER BY exception_date").all(),db.prepare("SELECT telegram_user_id,client_name,is_allowed,created_at FROM allowed_clients ORDER BY client_name,telegram_user_id").all(),db.prepare("SELECT b.id,b.client_name,b.client_phone,b.starts_at,b.ends_at,b.status,s.name AS service_name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.status IN ('pending','confirmed','rejected') ORDER BY b.starts_at DESC LIMIT 200").all()]);return out({bookingEnabled:env.BOOKING_ENABLED==="true",services:s.results,weeklySchedule:w.results,exceptions:e.results,clients:c.results,bookings:b.results})}
-let bm=p.match(/^\\/api\\/admin\\/bookings\\/([A-Za-z0-9-]+)$/);
+let bm=p.match(/^\/api\/admin\/bookings\/([A-Za-z0-9-]+)$/);
 if(bm&&m==="PATCH"){
  const decision=(await body(req)||{}).decision;
  if(!["confirm","reject"].includes(decision))return fail("Некорректное решение по заявке.",400);
@@ -28,7 +28,7 @@ if(bm&&m==="PATCH"){
  const updated=await db.prepare("UPDATE bookings SET status=? WHERE id=? AND status='pending' RETURNING id,status").bind(status,id).first();
  if(!updated)return fail("Заявка уже обработана. Обновите список.",409);
  const when=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"long",timeStyle:"short"}).format(new Date(current.starts_at));
- const message=decision==="confirm"?"Ваша запись в ALICE подтверждена.\\nУслуга: "+current.service_name+"\\nДата и время: "+when:"К сожалению, мастер не смог подтвердить вашу запись в ALICE.\\nУслуга: "+current.service_name+"\\nДата и время: "+when+"\\nСвяжитесь с мастером, чтобы выбрать другое время.";
+ const message=decision==="confirm"?"Ваша запись в ALICE подтверждена.\\nУслуга: "+current.service_name+"\nДата и время: "+when:"К сожалению, мастер не смог подтвердить вашу запись в ALICE.\\nУслуга: "+current.service_name+"\nДата и время: "+when+"\nСвяжитесь с мастером, чтобы выбрать другое время.";
  const notificationSent=await notifyClient(env,current.telegram_user_id,message);
  return out({ok:true,booking:updated,notificationSent});
 }
@@ -88,7 +88,7 @@ async function notifyAdmins(env,message){
  return results.every(Boolean);
 }
 async function notifyClient(env,chatId,message){
- if(!env.TELEGRAM_BOT_TOKEN||!/^\\d{1,20}$/.test(String(chatId||"")))return false;
+ if(!env.TELEGRAM_BOT_TOKEN||!/^\d{1,20}$/.test(String(chatId||"")))return false;
  try{const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:String(chatId),text:message,disable_web_page_preview:true})});return r.ok}catch{return false}
 }
 async function myBookings(req,env){
