@@ -120,7 +120,9 @@ jobs:
           fi
           npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-bookmark.txt
           cat /tmp/alice-d1-bookmark.txt
-          bookmark="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{32}' /tmp/alice-d1-bookmark.txt | head -n 1)"
+          bookmark_line="$(grep -Eo "current bookmark is '[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{32}'" /tmp/alice-d1-bookmark.txt | head -n 1 || true)"
+          bookmark="${bookmark_line#*\'}"
+          bookmark="${bookmark%\'}"
           if [ -z "$bookmark" ]; then
             echo "Could not capture a pre-migration Time Travel bookmark; refusing migration."
             exit 1
