@@ -1,6 +1,12 @@
 name: ALICE guarded Production D1 migration
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/migrate-alice-d1-rejected-status.yml"
+      - "cloudflare/migrations/**"
   workflow_dispatch:
     inputs:
       confirm_production_migration:
@@ -20,8 +26,56 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out proposed changes
+        uses: actions/checkout@v4
+      - name: Validate workflow YAML syntax
+        run: ruby -e "require 'yaml'; YAML.load_file('.github/workflows/migrate-alice-d1-rejected-status.yml', aliases: true); puts 'Workflow YAML parsed successfully.'"
+      - name: Test migration against isolated SQLite data
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(':memory:')
+          db.execute('PRAGMA foreign_keys = ON')
+          db.executescript("""
+          CREATE TABLE services (id INTEGER PRIMARY KEY);
+          INSERT INTO services(id) VALUES (1);
+          CREATE TABLE bookings (
+            id TEXT PRIMARY KEY,
+            service_id INTEGER NOT NULL REFERENCES services(id),
+            client_name TEXT NOT NULL CHECK(length(trim(client_name)) BETWEEN 2 AND 80),
+            client_phone TEXT NOT NULL CHECK(length(trim(client_phone)) BETWEEN 7 AND 30),
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','confirmed','cancelled')),
+            telegram_user_id TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            CHECK(ends_at>starts_at)
+          );
+          CREATE INDEX bookings_starts_at_idx ON bookings(starts_at);
+          CREATE INDEX bookings_status_idx ON bookings(status);
+          INSERT INTO bookings(id,service_id,client_name,client_phone,starts_at,ends_at,status)
+            VALUES ('b1',1,'Test Client','1234567','2026-12-26T10:00:00','2026-12-26T11:00:00','pending'),
+                   ('b2',1,'Test Client','1234567','2026-12-26T11:00:00','2026-12-26T12:00:00','confirmed'),
+                   ('b3',1,'Test Client','1234567','2026-12-26T12:00:00','2026-12-26T13:00:00','cancelled');
+          """)
+          migration = Path('cloudflare/migrations/0002_booking_rejected_status.sql').read_text()
+          db.executescript(migration)
+          rows = db.execute('SELECT id,status FROM bookings ORDER BY id').fetchall()
+          assert rows == [('b1','pending'),('b2','confirmed'),('b3','cancelled')], rows
+          db.execute("INSERT INTO bookings(id,service_id,client_name,client_phone,starts_at,ends_at,status) VALUES ('b4',1,'Test Client','1234567','2026-12-26T13:00:00','2026-12-26T14:00:00','rejected')")
+          assert db.execute('SELECT COUNT(*) FROM bookings').fetchone()[0] == 4
+          assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN ('bookings_starts_at_idx','bookings_status_idx')").fetchone()[0] == 2
+          assert db.execute('PRAGMA foreign_key_check').fetchall() == []
+          print('PASS: migration preserves existing rows, restores both indexes, accepts rejected status, and preserves foreign keys.')
+          PY
+
   migrate:
-    if: github.ref == 'refs/heads/main' && inputs.confirm_production_migration == 'APPLY_0002_BOOKING_REJECTED_STATUS'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_production_migration == 'APPLY_0002_BOOKING_REJECTED_STATUS'
     runs-on: ubuntu-latest
     steps:
       - name: Check out protected main branch
@@ -58,21 +112,39 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          npx --yes wrangler@4 d1 info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-info.txt
-          cat /tmp/alice-d1-info.txt
-          if ! grep -Eiq 'version:[[:space:]]*production' /tmp/alice-d1-info.txt; then
-            echo "D1 is not confirmed on the Production storage subsystem; refusing migration."
-            exit 1
-          fi
-          npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-bookmark.txt
-          cat /tmp/alice-d1-bookmark.txt
-          bookmark="$(grep -Eo '[0-9a-f]{8}-[0-9a-f-]{20,}' /tmp/alice-d1-bookmark.txt | head -n 1)"
-          if [ -z "$bookmark" ]; then
-            echo "Could not capture a pre-migration Time Travel bookmark; refusing migration."
-            exit 1
-          fi
-          echo "Pre-migration D1 Time Travel bookmark: $bookmark" >> "$GITHUB_STEP_SUMMARY"
-          echo "Pre-migration Time Travel bookmark captured."
+          npx --yes wrangler@4 d1 info alice-nails-db --config=./wrangler.toml --json > /tmp/alice-d1-info.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const info = JSON.parse(readFileSync('/tmp/alice-d1-info.json', 'utf8'));
+          const findVersion = value => {
+            if (!value || typeof value !== 'object') return null;
+            if (typeof value.version === 'string') return value.version;
+            for (const child of Object.values(value)) {
+              const found = findVersion(child);
+              if (found) return found;
+            }
+            return null;
+          };
+          if (findVersion(info) !== 'production') throw new Error('D1 is not confirmed on the Production storage subsystem; refusing migration.');
+          NODE
+          npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml --json > /tmp/alice-d1-bookmark.json
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const data = JSON.parse(readFileSync('/tmp/alice-d1-bookmark.json', 'utf8'));
+          const findBookmark = value => {
+            if (!value || typeof value !== 'object') return null;
+            for (const [key, child] of Object.entries(value)) {
+              if (key.toLowerCase().includes('bookmark') && typeof child === 'string' && child.length > 20) return child;
+              const found = findBookmark(child);
+              if (found) return found;
+            }
+            return null;
+          };
+          const bookmark = findBookmark(data);
+          if (!bookmark) throw new Error('Could not capture a pre-migration Time Travel bookmark.');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Pre-migration D1 Time Travel bookmark captured.\\n');
+          console.log('Pre-migration Time Travel bookmark captured.');
+          NODE
 
       - name: Confirm only the intended migration is pending
         working-directory: cloudflare
@@ -136,7 +208,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           API_BASE: "https://alice-nails-api.cmarikovaleksandr.workers.dev"
-          ALICE_BOOKING_COUNT_BEFORE: ${{ env.ALICE_BOOKING_COUNT_BEFORE }}
         run: |
           SQL="SELECT (SELECT COUNT(*) FROM bookings) AS booking_count, (SELECT COUNT(*) FROM bookings WHERE status NOT IN ('pending','confirmed','cancelled','rejected')) AS invalid_status_count, (SELECT COUNT(*) FROM bookings b LEFT JOIN services s ON s.id=b.service_id WHERE s.id IS NULL) AS orphaned_booking_count, (SELECT sql FROM sqlite_master WHERE type='table' AND name='bookings') AS bookings_sql"
           npx --yes wrangler@4 d1 execute alice-nails-db --remote --config=./wrangler.toml --command "$SQL" --json > /tmp/alice-d1-after.json
