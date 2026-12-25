@@ -127,24 +127,15 @@ jobs:
           };
           if (findVersion(info) !== 'production') throw new Error('D1 is not confirmed on the Production storage subsystem; refusing migration.');
           NODE
-          npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml --json > /tmp/alice-d1-bookmark.json
-          node --input-type=module <<'NODE'
-          import { readFileSync, appendFileSync } from 'node:fs';
-          const data = JSON.parse(readFileSync('/tmp/alice-d1-bookmark.json', 'utf8'));
-          const findBookmark = value => {
-            if (!value || typeof value !== 'object') return null;
-            for (const [key, child] of Object.entries(value)) {
-              if (key.toLowerCase().includes('bookmark') && typeof child === 'string' && child.length > 20) return child;
-              const found = findBookmark(child);
-              if (found) return found;
-            }
-            return null;
-          };
-          const bookmark = findBookmark(data);
-          if (!bookmark) throw new Error('Could not capture a pre-migration Time Travel bookmark.');
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Pre-migration D1 Time Travel bookmark captured.\\n');
-          console.log('Pre-migration Time Travel bookmark captured.');
-          NODE
+          npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-bookmark.txt
+          cat /tmp/alice-d1-bookmark.txt
+          bookmark="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}' /tmp/alice-d1-bookmark.txt | head -n 1)"
+          if [ -z "$bookmark" ]; then
+            echo "Could not capture a pre-migration Time Travel bookmark; refusing migration."
+            exit 1
+          fi
+          echo "Pre-migration D1 Time Travel bookmark: $bookmark" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pre-migration Time Travel bookmark captured."
 
       - name: Confirm only the intended migration is pending
         working-directory: cloudflare
