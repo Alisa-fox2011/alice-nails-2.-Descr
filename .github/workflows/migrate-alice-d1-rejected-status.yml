@@ -7,6 +7,12 @@ on:
     paths:
       - ".github/workflows/migrate-alice-d1-rejected-status.yml"
       - "cloudflare/migrations/**"
+  push:
+    branches:
+      - "fix/alice-d1-rejected-migration-workflow"
+    paths:
+      - ".github/workflows/migrate-alice-d1-rejected-status.yml"
+      - "cloudflare/migrations/**"
   workflow_dispatch:
     inputs:
       confirm_production_migration:
@@ -27,7 +33,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Check out proposed changes
@@ -99,10 +105,10 @@ jobs:
         working-directory: cloudflare
         run: |
           expected="0002_booking_rejected_status.sql"
-          mapfile -t files < <(find migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sort)
+          mapfile -t files < <(find migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\\n' | sort)
           if [ "${#files[@]}" -ne 1 ] || [ "${files[0]}" != "$expected" ]; then
             echo "Unexpected migration directory state; refusing Production changes."
-            printf 'Found: %s\n' "${files[@]}"
+            printf 'Found: %s\\n' "${files[@]}"
             exit 1
           fi
           test -s "migrations/$expected"
@@ -121,8 +127,8 @@ jobs:
           npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-bookmark.txt
           cat /tmp/alice-d1-bookmark.txt
           bookmark_line="$(grep -Eo "current bookmark is '[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}'" /tmp/alice-d1-bookmark.txt | head -n 1 || true)"
-          bookmark="${bookmark_line#*\'}"
-          bookmark="${bookmark%\'}"
+          bookmark="${bookmark_line#*\\'}"
+          bookmark="${bookmark%\\'}"
           if [ -z "$bookmark" ]; then
             echo "Could not capture a pre-migration Time Travel bookmark; refusing migration."
             exit 1
@@ -137,12 +143,12 @@ jobs:
         run: |
           npx --yes wrangler@4 d1 migrations list alice-nails-db --remote --config=./wrangler.toml > /tmp/alice-d1-migrations.txt
           cat /tmp/alice-d1-migrations.txt
-          mapfile -t pending < <(grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\.sql' /tmp/alice-d1-migrations.txt | sort -u || true)
+          mapfile -t pending < <(grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\\.sql' /tmp/alice-d1-migrations.txt | sort -u || true)
           if [ "${#pending[@]}" -eq 1 ] && [ "${pending[0]}" = "0002_booking_rejected_status.sql" ]; then
             echo "Only the reviewed ALICE rejected-status migration is pending."
           else
             echo "Expected exactly 0002_booking_rejected_status.sql as the sole pending migration; refusing Production changes."
-            printf 'Detected pending migrations: %s\n' "${pending[@]}"
+            printf 'Detected pending migrations: %s\\n' "${pending[@]}"
             exit 1
           fi
 
@@ -170,7 +176,7 @@ jobs:
           if (Number(rows[0].orphaned_booking_count) !== 0) throw new Error('Existing bookings contain broken service references; refusing migration.');
           if (Number(rows[0].leftover_migration_table_count) !== 0) throw new Error('A leftover bookings_new table exists; refusing migration.');
           if (Number(rows[0].unpreserved_object_count) !== 0) throw new Error('Custom index, trigger, or view would be lost by the table rebuild; refusing migration.');
-          appendFileSync(process.env.GITHUB_ENV, 'ALICE_BOOKING_COUNT_BEFORE=' + Number(rows[0].booking_count) + '\n');
+          appendFileSync(process.env.GITHUB_ENV, 'ALICE_BOOKING_COUNT_BEFORE=' + Number(rows[0].booking_count) + '\\n');
           console.log('Existing Production booking rows:', Number(rows[0].booking_count));
           NODE
 
