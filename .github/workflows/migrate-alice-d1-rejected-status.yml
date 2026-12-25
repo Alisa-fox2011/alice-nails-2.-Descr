@@ -10,9 +10,6 @@ on:
   push:
     branches:
       - "fix/alice-d1-rejected-migration-workflow"
-    paths:
-      - ".github/workflows/migrate-alice-d1-rejected-status.yml"
-      - "cloudflare/migrations/**"
   workflow_dispatch:
     inputs:
       confirm_production_migration:
