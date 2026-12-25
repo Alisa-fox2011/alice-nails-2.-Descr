@@ -112,24 +112,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          npx --yes wrangler@4 d1 info alice-nails-db --config=./wrangler.toml --json > /tmp/alice-d1-info.json
-          node --input-type=module <<'NODE'
-          import { readFileSync } from 'node:fs';
-          const info = JSON.parse(readFileSync('/tmp/alice-d1-info.json', 'utf8'));
-          const findVersion = value => {
-            if (!value || typeof value !== 'object') return null;
-            if (typeof value.version === 'string') return value.version;
-            for (const child of Object.values(value)) {
-              const found = findVersion(child);
-              if (found) return found;
-            }
-            return null;
-          };
-          if (findVersion(info) !== 'production') throw new Error('D1 is not confirmed on the Production storage subsystem; refusing migration.');
-          NODE
+          npx --yes wrangler@4 d1 info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-info.txt
+          cat /tmp/alice-d1-info.txt
+          if ! grep -Eiq 'version[[:space:]]+production' /tmp/alice-d1-info.txt; then
+            echo "D1 is not confirmed on the Production storage subsystem; refusing migration."
+            exit 1
+          fi
           npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-bookmark.txt
           cat /tmp/alice-d1-bookmark.txt
-          bookmark="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}' /tmp/alice-d1-bookmark.txt | head -n 1)"
+          bookmark="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{32}' /tmp/alice-d1-bookmark.txt | head -n 1)"
           if [ -z "$bookmark" ]; then
             echo "Could not capture a pre-migration Time Travel bookmark; refusing migration."
             exit 1
