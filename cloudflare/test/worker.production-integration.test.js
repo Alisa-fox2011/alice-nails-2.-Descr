@@ -410,7 +410,7 @@ test("any authenticated Telegram user can request a booking; service, schedule a
   assert.ok(insert, "booking must be created with one INSERT statement");
   assert.doesNotMatch(insert.sql, /allowed_clients/);
   assert.equal(insert.args[6], "111222333", "an unlisted Telegram user ID must be accepted");
-  assert.match(insert.sql, /FROM services WHERE id=\\? AND is_active=1 AND duration_minutes=\\?/);
+  assert.ok(insert.sql.includes("FROM services WHERE id=? AND is_active=1 AND duration_minutes=?"));
   assert.match(insert.sql, /FROM schedule_exceptions/);
   assert.match(insert.sql, /FROM weekly_schedule/);
   assert.ok(insert.sql.includes("NOT EXISTS(SELECT 1 FROM schedule_exceptions"));
