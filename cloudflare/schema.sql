@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS bookings (
  client_name TEXT NOT NULL CHECK(length(trim(client_name)) BETWEEN 2 AND 80),
  client_phone TEXT NOT NULL CHECK(length(trim(client_phone)) BETWEEN 7 AND 30),
  starts_at TEXT NOT NULL, ends_at TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','confirmed','cancelled')),
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','confirmed','cancelled','rejected')),
  telegram_user_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  CHECK(ends_at>starts_at)
 );
