@@ -2,7 +2,7 @@ name: Validate ALICE production integration
 
 on:
   push:
-    branches: [main, work/production-api-ui-integration]
+    branches: [main, work/production-api-ui-integration, fix/alice-d1-rejected-migration-workflow]
   pull_request:
     branches: [main, work/production-api-ui-integration]
     paths:
