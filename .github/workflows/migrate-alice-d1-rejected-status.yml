@@ -104,10 +104,10 @@ jobs:
         working-directory: cloudflare
         run: |
           expected="0002_booking_rejected_status.sql"
-          mapfile -t files < <(find migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\\n' | sort)
+          mapfile -t files < <(find migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sort)
           if [ "${#files[@]}" -ne 1 ] || [ "${files[0]}" != "$expected" ]; then
             echo "Unexpected migration directory state; refusing Production changes."
-            printf 'Found: %s\\n' "${files[@]}"
+            printf 'Found: %s\n' "${files[@]}"
             exit 1
           fi
           test -s "migrations/$expected"
@@ -142,12 +142,12 @@ jobs:
         run: |
           npx --yes wrangler@4 d1 migrations list alice-nails-db --remote --config=./wrangler.toml > /tmp/alice-d1-migrations.txt
           cat /tmp/alice-d1-migrations.txt
-          mapfile -t pending < <(grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\\.sql' /tmp/alice-d1-migrations.txt | sort -u || true)
+          mapfile -t pending < <(grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\.sql' /tmp/alice-d1-migrations.txt | sort -u || true)
           if [ "${#pending[@]}" -eq 1 ] && [ "${pending[0]}" = "0002_booking_rejected_status.sql" ]; then
             echo "Only the reviewed ALICE rejected-status migration is pending."
           else
             echo "Expected exactly 0002_booking_rejected_status.sql as the sole pending migration; refusing Production changes."
-            printf 'Detected pending migrations: %s\\n' "${pending[@]}"
+            printf 'Detected pending migrations: %s\n' "${pending[@]}"
             exit 1
           fi
 
