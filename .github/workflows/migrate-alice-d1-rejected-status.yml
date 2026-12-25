@@ -1,0 +1,175 @@
+name: ALICE guarded Production D1 migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_migration:
+        description: "Explicitly authorize applying only 0002_booking_rejected_status.sql to Production D1"
+        required: true
+        type: choice
+        options:
+          - NO
+          - APPLY_0002_BOOKING_REJECTED_STATUS
+        default: NO
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alice-production-d1-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production_migration == 'APPLY_0002_BOOKING_REJECTED_STATUS'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out protected main branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Cloudflare credential
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Missing GitHub secret CLOUDFLARE_API_TOKEN"
+            exit 1
+          fi
+
+      - name: Refuse unexpected migration files
+        working-directory: cloudflare
+        run: |
+          expected="0002_booking_rejected_status.sql"
+          mapfile -t files < <(find migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sort)
+          if [ "${#files[@]}" -ne 1 ] || [ "${files[0]}" != "$expected" ]; then
+            echo "Unexpected migration directory state; refusing Production changes."
+            printf 'Found: %s\n' "${files[@]}"
+            exit 1
+          fi
+          test -s "migrations/$expected"
+
+      - name: Confirm D1 supports Time Travel and record pre-migration bookmark
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+        run: |
+          npx --yes wrangler@4 d1 info alice-nails-db --config=./wrangler.toml > /tmp/alice-d1-info.txt
+          cat /tmp/alice-d1-info.txt
+          if ! grep -Eiq 'version:[[:space:]]*production' /tmp/alice-d1-info.txt; then
+            echo "D1 is not confirmed on the Production storage subsystem; refusing migration."
+            exit 1
+          fi
+          npx --yes wrangler@4 d1 time-travel info alice-nails-db --config=./wrangler.toml --json > /tmp/alice-d1-bookmark.json
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const data = JSON.parse(readFileSync('/tmp/alice-d1-bookmark.json', 'utf8'));
+          const findBookmark = value => {
+            if (!value || typeof value !== 'object') return null;
+            if (typeof value.bookmark === 'string') return value.bookmark;
+            for (const child of Object.values(value)) {
+              const found = findBookmark(child);
+              if (found) return found;
+            }
+            return null;
+          };
+          const bookmark = findBookmark(data);
+          if (!bookmark) throw new Error('Could not capture a pre-migration Time Travel bookmark');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Pre-migration D1 Time Travel bookmark: `' + bookmark + '`\n');
+          console.log('Pre-migration Time Travel bookmark captured:', bookmark);
+          NODE
+
+      - name: Confirm only the intended migration is pending
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+        run: |
+          npx --yes wrangler@4 d1 migrations list alice-nails-db --remote --config=./wrangler.toml > /tmp/alice-d1-migrations.txt
+          cat /tmp/alice-d1-migrations.txt
+          mapfile -t pending < <(grep -Eo '[0-9]{4}_[A-Za-z0-9_-]+\.sql' /tmp/alice-d1-migrations.txt | sort -u || true)
+          if [ "${#pending[@]}" -eq 0 ]; then
+            echo "No unapplied migration files reported."
+          elif [ "${#pending[@]}" -eq 1 ] && [ "${pending[0]}" = "0002_booking_rejected_status.sql" ]; then
+            echo "Only the reviewed ALICE rejected-status migration is pending."
+          else
+            echo "Unexpected pending migrations; refusing Production changes."
+            printf 'Pending: %s\n' "${pending[@]}"
+            exit 1
+          fi
+
+      - name: Verify booking remains disabled and record existing booking count
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+          API_BASE: "https://alice-nails-api.cmarikovaleksandr.workers.dev"
+        run: |
+          month="$(date -u +%Y-%m)"
+          curl --fail --silent --show-error "$API_BASE/api/availability?month=$month&tzOffset=0" -o /tmp/alice-availability-before.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const data = JSON.parse(readFileSync('/tmp/alice-availability-before.json', 'utf8'));
+          if (data.bookingEnabled !== false) throw new Error('Online booking is not disabled; stop.');
+          console.log('PASS: online booking is disabled before migration.');
+          NODE
+          SQL="SELECT (SELECT COUNT(*) FROM bookings) AS booking_count, (SELECT COUNT(*) FROM bookings WHERE status NOT IN ('pending','confirmed','cancelled','rejected')) AS invalid_status_count, (SELECT COUNT(*) FROM bookings b LEFT JOIN services s ON s.id=b.service_id WHERE s.id IS NULL) AS orphaned_booking_count"
+          npx --yes wrangler@4 d1 execute alice-nails-db --remote --config=./wrangler.toml --command "$SQL" --json > /tmp/alice-d1-before.json
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const raw = JSON.parse(readFileSync('/tmp/alice-d1-before.json', 'utf8'));
+          const rows = Array.isArray(raw) ? raw.flatMap(x => Array.isArray(x.results) ? x.results : []) : (Array.isArray(raw.results) ? raw.results : []);
+          if (rows.length !== 1 || !Number.isFinite(Number(rows[0].booking_count))) throw new Error('Could not read the Production booking count.');
+          if (Number(rows[0].orphaned_booking_count) !== 0) throw new Error('Existing bookings contain broken service references; refusing migration.');
+          appendFileSync(process.env.GITHUB_ENV, 'ALICE_BOOKING_COUNT_BEFORE=' + Number(rows[0].booking_count) + '\n');
+          console.log('Existing Production booking rows:', Number(rows[0].booking_count));
+          NODE
+
+      - name: Apply only the reviewed D1 migration
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+        run: |
+          if grep -Eq '[0-9]{4}_' /tmp/alice-d1-migrations.txt; then
+            npx --yes wrangler@4 d1 migrations apply alice-nails-db --remote --config=./wrangler.toml --force
+          else
+            echo "Migration already applied; no SQL changes needed."
+          fi
+
+      - name: Verify schema, data preservation, references, and booking flag
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+          API_BASE: "https://alice-nails-api.cmarikovaleksandr.workers.dev"
+          ALICE_BOOKING_COUNT_BEFORE: ${{ env.ALICE_BOOKING_COUNT_BEFORE }}
+        run: |
+          SQL="SELECT (SELECT COUNT(*) FROM bookings) AS booking_count, (SELECT COUNT(*) FROM bookings WHERE status NOT IN ('pending','confirmed','cancelled','rejected')) AS invalid_status_count, (SELECT COUNT(*) FROM bookings b LEFT JOIN services s ON s.id=b.service_id WHERE s.id IS NULL) AS orphaned_booking_count, (SELECT sql FROM sqlite_master WHERE type='table' AND name='bookings') AS bookings_sql"
+          npx --yes wrangler@4 d1 execute alice-nails-db --remote --config=./wrangler.toml --command "$SQL" --json > /tmp/alice-d1-after.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const raw = JSON.parse(readFileSync('/tmp/alice-d1-after.json', 'utf8'));
+          const rows = Array.isArray(raw) ? raw.flatMap(x => Array.isArray(x.results) ? x.results : []) : (Array.isArray(raw.results) ? raw.results : []);
+          if (rows.length !== 1) throw new Error('Could not read the post-migration schema.');
+          const row = rows[0];
+          if (Number(row.booking_count) !== Number(process.env.ALICE_BOOKING_COUNT_BEFORE)) throw new Error('Booking row count changed during migration.');
+          if (Number(row.invalid_status_count) !== 0) throw new Error('Unexpected booking status found.');
+          if (Number(row.orphaned_booking_count) !== 0) throw new Error('A booking references a missing service.');
+          if (typeof row.bookings_sql !== 'string' || !row.bookings_sql.includes('rejected')) throw new Error('The bookings table does not accept rejected status.');
+          console.log('PASS: booking rows preserved; status constraint includes rejected; service references intact.');
+          NODE
+          month="$(date -u +%Y-%m)"
+          curl --fail --silent --show-error "$API_BASE/api/availability?month=$month&tzOffset=0" -o /tmp/alice-availability-after.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const data = JSON.parse(readFileSync('/tmp/alice-availability-after.json', 'utf8'));
+          if (data.bookingEnabled !== false) throw new Error('Online booking is no longer disabled.');
+          if (!Array.isArray(data.weeklySchedule) || data.weeklySchedule.length !== 7) throw new Error('Production schedule response is invalid.');
+          console.log('PASS: Production API responds and online booking remains disabled.');
+          NODE
