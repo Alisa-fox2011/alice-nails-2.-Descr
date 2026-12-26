@@ -100,6 +100,44 @@ jobs:
           }
           NODE
 
+      - name: Verify effective rejected-status D1 migration state (read-only)
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+        run: |
+          npx --yes wrangler@4 d1 execute alice-nails-db --remote --config=./wrangler.toml --command "SELECT sql FROM sqlite_master WHERE type='table' AND name='bookings'" --json > /tmp/alice-bookings-schema.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const payload = JSON.parse(readFileSync('/tmp/alice-bookings-schema.json', 'utf8'));
+          function findSql(value) {
+            if (Array.isArray(value)) {
+              for (const item of value) {
+                const found = findSql(item);
+                if (found) return found;
+              }
+            } else if (value && typeof value === 'object') {
+              if (typeof value.sql === 'string') return value.sql;
+              for (const item of Object.values(value)) {
+                const found = findSql(item);
+                if (found) return found;
+              }
+            }
+            return null;
+          }
+          const schema = findSql(payload);
+          if (!schema) {
+            console.error('Unable to read the Production bookings table definition');
+            process.exit(1);
+          }
+          const normalized = schema.replace(/\\s+/g, ' ').toLowerCase();
+          if (!/check\\s*\\(\\s*status\\s+in\\s*\\([^)]*'rejected'/.test(normalized)) {
+            console.error('Production D1 does not yet allow bookings.status = rejected; the guarded migration outcome is missing');
+            process.exit(1);
+          }
+          console.log('PASS Production D1 bookings schema includes the rejected status; no migration was applied');
+          NODE
+
       - name: Verify currently deployed Worker public endpoints
         env:
           API_BASE: "https://alice-nails-api.cmarikovaleksandr.workers.dev"
