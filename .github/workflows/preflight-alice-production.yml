@@ -130,8 +130,8 @@ jobs:
             console.error('Unable to read the Production bookings table definition');
             process.exit(1);
           }
-          const normalized = schema.replace(/\\s+/g, ' ').toLowerCase();
-          if (!/check\\s*\\(\\s*status\\s+in\\s*\\([^)]*'rejected'/.test(normalized)) {
+          const normalized = schema.replace(/\s+/g, ' ').toLowerCase();
+          if (!/check\s*\(\s*status\s+in\s*\([^)]*'rejected'/.test(normalized)) {
             console.error('Production D1 does not yet allow bookings.status = rejected; the guarded migration outcome is missing');
             process.exit(1);
           }
