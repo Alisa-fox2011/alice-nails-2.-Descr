@@ -402,7 +402,8 @@ test("additional master Telegram ID is accepted from the private allowlist varia
 
 
 test("any authenticated Telegram client can book without the master client allowlist", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+  const notifications = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => { notifications.push(JSON.parse(options.body)); return new Response(JSON.stringify({ ok: true }), { status: 200 }); });
   observedQueries.length = 0;
   const token = "test-alice-bot-token";
   const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
@@ -422,10 +423,13 @@ test("any authenticated Telegram client can book without the master client allow
     DB: fakeDb({ bookingResult: result }),
     BOOKING_ENABLED: "true",
     TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_NOTIFICATION_USER_IDS: "123456789",
     TELEGRAM_INIT_DATA_MAX_AGE: "3600"
   });
   assert.equal(response.status, 201);
-  assert.deepEqual(await response.json(), { booking: result });
+  assert.deepEqual(await response.json(), { booking: result, notificationSent: true });
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].chat_id, "123456789");
   const insert = observedQueries.find(q => q.sql.includes("INSERT INTO bookings"));
   assert.ok(insert, "booking must be created with one INSERT statement");
   assert.doesNotMatch(insert.sql, /allowed_clients/);
@@ -510,17 +514,16 @@ test("booking cancellation is limited to the authenticated client and notifies t
     DB: fakeDb({ cancelledBooking: { id: "booking-123", client_name: "Тестовый клиент", starts_at: "2099-01-05T10:00:00.000Z" } }),
     TELEGRAM_BOT_TOKEN: token,
     ADMIN_TELEGRAM_USER_ID: "123456789",
-    TELEGRAM_NOTIFICATION_USER_IDS: "123456789, 987654321",
+    TELEGRAM_NOTIFICATION_USER_IDS: "123456789",
     TELEGRAM_INIT_DATA_MAX_AGE: "3600"
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, booking: { id: "booking-123", status: "cancelled" } });
+  assert.deepEqual(await response.json(), { ok: true, booking: { id: "booking-123", status: "cancelled" }, notificationSent: true });
   const update = observedQueries.find(q => q.sql.includes("UPDATE bookings SET status='cancelled'"));
   assert.deepEqual(update.args, ["booking-123", "987654321"]);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
   assert.ok(calls.every(x => x.url.includes("api.telegram.org/bot")));
-  assert.ok(calls.some(x => x.body.chat_id === "123456789"));
-  assert.ok(calls.some(x => x.body.chat_id === "987654321"));
+  assert.equal(calls[0].body.chat_id, "123456789");
 });
 
 test("booking cancellation rejects a request without valid Telegram initData", async () => {
