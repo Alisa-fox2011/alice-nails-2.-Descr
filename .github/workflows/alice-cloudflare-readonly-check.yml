@@ -1,0 +1,81 @@
+name: ALICE Cloudflare Worker read-only check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-worker:
+    # Production credentials may be checked only from protected main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check dedicated read-only credential is available
+        env:
+          CLOUDFLARE_READ_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_READ_API_TOKEN" ]; then
+            echo "Missing GitHub secret CLOUDFLARE_READ_API_TOKEN"
+            exit 1
+          fi
+          echo "PASS dedicated Cloudflare read-only token is configured"
+
+      - name: Verify required Worker secret bindings (names only)
+        env:
+          CLOUDFLARE_READ_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer ${CLOUDFLARE_READ_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/alice-nails-api/secrets" \
+            -o /tmp/alice-worker-secrets.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const body = JSON.parse(readFileSync('/tmp/alice-worker-secrets.json', 'utf8'));
+          if (body.success !== true || !Array.isArray(body.result)) {
+            console.error('Cloudflare did not return a readable Worker secret list');
+            process.exit(1);
+          }
+          const names = new Set(body.result.map(item => item.name));
+          let failed = false;
+          for (const name of ['TELEGRAM_BOT_TOKEN', 'ADMIN_TELEGRAM_USER_ID']) {
+            if (names.has(name)) console.log('PASS Worker secret binding exists:', name);
+            else {
+              console.error('MISSING Worker secret binding:', name);
+              failed = true;
+            }
+          }
+          if (failed) process.exit(1);
+          console.log('Secret values were not requested or displayed.');
+          NODE
+
+      - name: Verify required Worker variable exists (value never logged)
+        env:
+          CLOUDFLARE_READ_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer ${CLOUDFLARE_READ_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/alice-nails-api/settings" \
+            -o /tmp/alice-worker-settings.json
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const body = JSON.parse(readFileSync('/tmp/alice-worker-settings.json', 'utf8'));
+          if (body.success !== true || !Array.isArray(body.result?.bindings)) {
+            console.error('Unable to verify Worker variable bindings');
+            process.exit(1);
+          }
+          const found = body.result.bindings.some(binding =>
+            binding.name === 'ADMIN_TELEGRAM_USER_IDS' && binding.type === 'plain_text'
+          );
+          if (!found) {
+            console.error('MISSING Worker variable binding: ADMIN_TELEGRAM_USER_IDS');
+            process.exit(1);
+          }
+          console.log('PASS Worker variable binding exists: ADMIN_TELEGRAM_USER_IDS');
+          console.log('Variable value was not displayed.');
+          NODE

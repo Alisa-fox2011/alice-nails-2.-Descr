@@ -13,6 +13,7 @@ on:
       - ".github/workflows/validate-production-integration.yml"
       - ".github/workflows/publish-alice-pages.yml"
       - ".github/workflows/preflight-alice-production.yml"
+      - ".github/workflows/alice-cloudflare-readonly-check.yml"
       - "_config.yml"
 
 permissions:
