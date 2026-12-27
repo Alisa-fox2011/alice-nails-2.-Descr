@@ -198,7 +198,7 @@ test("master authentication accepts an explicitly configured second administrato
     ...env(),
     TELEGRAM_BOT_TOKEN: token,
     ADMIN_TELEGRAM_USER_ID: "123456789",
-    ADMIN_TELEGRAM_USER_IDS: "987654321, 1122334455",
+    TELEGRAM_NOTIFICATION_USER_IDS: "987654321, 1122334455",
     TELEGRAM_INIT_DATA_MAX_AGE: "3600"
   });
   assert.equal(response.status, 200);
@@ -343,7 +343,7 @@ test("master changes reject invalid operations before sending any D1 batch", asy
 });
 
 
-test("control Telegram test message accepts numeric recipients from ADMIN_TELEGRAM_USER_IDS", async (t) => {
+test("control Telegram test message accepts numeric recipients from TELEGRAM_NOTIFICATION_USER_IDS", async (t) => {
   const token = "test-alice-bot-token";
   const sentPayloads = [];
   t.mock.method(globalThis, "fetch", async (_url, options) => {
@@ -365,6 +365,23 @@ test("control Telegram test message accepts numeric recipients from ADMIN_TELEGR
   assert.deepEqual(sentPayloads.map(x => x.chat_id).sort(), ["1122334455", "987654321"]);
   assert.ok(sentPayloads.every(x => /контрольное сообщение/.test(x.text)));
 });
+
+test("notification-only Telegram IDs do not receive master access", async () => {
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/admin/overview", {
+    headers: {
+      "X-Telegram-Init-Data": signedInitData(token, 987654321)
+    }
+  }), {
+    ...env(),
+    TELEGRAM_BOT_TOKEN: token,
+    ADMIN_TELEGRAM_USER_ID: "123456789",
+    TELEGRAM_NOTIFICATION_USER_IDS: "987654321",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 403);
+});
+
 
 test("additional master Telegram ID is accepted from the private allowlist variable", async () => {
   const token = "test-alice-bot-token";
@@ -493,7 +510,7 @@ test("booking cancellation is limited to the authenticated client and notifies t
     DB: fakeDb({ cancelledBooking: { id: "booking-123", client_name: "Тестовый клиент", starts_at: "2099-01-05T10:00:00.000Z" } }),
     TELEGRAM_BOT_TOKEN: token,
     ADMIN_TELEGRAM_USER_ID: "123456789",
-    ADMIN_TELEGRAM_USER_IDS: "987654321",
+    TELEGRAM_NOTIFICATION_USER_IDS: "123456789, 987654321",
     TELEGRAM_INIT_DATA_MAX_AGE: "3600"
   });
   assert.equal(response.status, 200);
