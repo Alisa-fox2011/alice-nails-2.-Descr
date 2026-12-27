@@ -198,7 +198,7 @@ test("master authentication accepts an explicitly configured second administrato
     ...env(),
     TELEGRAM_BOT_TOKEN: token,
     ADMIN_TELEGRAM_USER_ID: "123456789",
-    TELEGRAM_NOTIFICATION_USER_IDS: "987654321, 1122334455",
+    ADMIN_TELEGRAM_USER_IDS: "987654321, 1122334455",
     TELEGRAM_INIT_DATA_MAX_AGE: "3600"
   });
   assert.equal(response.status, 200);
