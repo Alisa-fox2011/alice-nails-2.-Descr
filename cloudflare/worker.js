@@ -103,8 +103,8 @@ async function cancelBooking(req,env,id){
  const r=await env.DB.prepare("UPDATE bookings SET status='cancelled' WHERE id=? AND telegram_user_id=? AND status IN ('pending','confirmed') RETURNING id,client_name,starts_at").bind(id,String(user.id)).first();
  if(!r)return fail("Запись не найдена или уже отменена.",404);
  const details=await env.DB.prepare("SELECT s.name FROM bookings b JOIN services s ON s.id=b.service_id WHERE b.id=?").bind(id).first();
- await notifyAdmins(env,"Отмена записи ALICE\nКлиент: "+r.client_name+"\nУслуга: "+(details?.name||"—")+"\nНачало: "+r.starts_at);
- return out({ok:true,booking:{id:r.id,status:"cancelled"}});
+ const notificationSent=await notifyAdmins(env,"Отмена записи ALICE\nКлиент: "+r.client_name+"\nУслуга: "+(details?.name||"—")+"\nНачало: "+r.starts_at);
+ return out({ok:true,booking:{id:r.id,status:"cancelled"},notificationSent});
 }
 async function booking(req,env){
  if(env.BOOKING_ENABLED!=="true")return fail("Онлайн-запись временно закрыта.",423);
@@ -125,8 +125,8 @@ async function booking(req,env){
  const r=await db.prepare(sql).bind(crypto.randomUUID(),id,b.name.trim(),b.phone.trim(),startIso,endIso,String(user.id),id,service.duration_minutes,localDate,startTime,endTime,localMinute,localDate,localDate,startTime,endTime,localMinute,endIso,startIso).first();
  if(r){
   const serviceName=await db.prepare("SELECT name FROM services WHERE id=?").bind(id).first();
-  await notifyAdmins(env,"Новая запись ALICE\nКлиент: "+b.name.trim()+"\nТелефон: "+b.phone.trim()+"\nУслуга: "+(serviceName?.name||"—")+"\nВремя: "+startIso+"\nID: "+r.id);
-  return out({booking:r},201);
+  const notificationSent=await notifyAdmins(env,"Новая запись ALICE\nКлиент: "+b.name.trim()+"\nТелефон: "+b.phone.trim()+"\nУслуга: "+(serviceName?.name||"—")+"\nВремя: "+startIso+"\nID: "+r.id);
+  return out({booking:r,notificationSent},201);
 }
  return fail("Выбранное время не входит в расписание или уже занято. Выберите другое.",409);
 }
