@@ -658,3 +658,46 @@ test("master overview includes active bookings for the master workspace", async 
   assert.equal(response.status, 200);
   assert.ok(Array.isArray(data.bookings));
 });
+
+test("booking reports failed master notification delivery without exposing it as sent", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ ok: false }), { status: 500 }));
+  const token = "test-alice-bot-token";
+  const startsAt = new Date(Date.UTC(2099, 0, 5, 10, 0, 0, 0)).toISOString();
+  const end = new Date(Date.parse(startsAt) + 90 * 60000).toISOString();
+  const result = { id: "booking-notify-fail", starts_at: startsAt, ends_at: end, status: "pending" };
+  const response = await worker.fetch(new Request("https://api.example/api/bookings", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": signedInitData(token, 987654321)
+    },
+    body: JSON.stringify({ serviceId: 1, name: "Тестовый клиент", phone: "123456789", startsAt })
+  }), {
+    DB: fakeDb({ bookingResult: result }),
+    BOOKING_ENABLED: "true",
+    TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_NOTIFICATION_USER_IDS: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { booking: result, notificationSent: false });
+});
+
+
+test("booking cancellation reports failed master notification delivery", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("Telegram unavailable"); });
+  const token = "test-alice-bot-token";
+  const response = await worker.fetch(new Request("https://api.example/api/bookings/booking-notify-fail", {
+    method: "DELETE",
+    headers: { "X-Telegram-Init-Data": signedInitData(token, 987654321) }
+  }), {
+    ...env(),
+    DB: fakeDb({ cancelledBooking: { id: "booking-notify-fail", client_name: "Тестовый клиент", starts_at: "2099-01-05T10:00:00.000Z" } }),
+    TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_NOTIFICATION_USER_IDS: "123456789",
+    TELEGRAM_INIT_DATA_MAX_AGE: "3600"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, booking: { id: "booking-notify-fail", status: "cancelled" }, notificationSent: false });
+});
+
