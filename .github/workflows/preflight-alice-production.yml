@@ -50,7 +50,7 @@ jobs:
           }
           NODE
 
-      - name: Verify customer admin Worker variable exists (value never logged)
+      - name: Verify required master and notification Worker variables exist (values never logged)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
@@ -69,14 +69,18 @@ jobs:
             console.error('Unable to verify Worker variable bindings');
             process.exit(1);
           }
-          const found = body.result.bindings.some(binding =>
-            binding.name === 'ADMIN_TELEGRAM_USER_IDS' && binding.type === 'plain_text'
-          );
-          if (!found) {
-            console.error('MISSING Worker variable binding: ADMIN_TELEGRAM_USER_IDS');
-            process.exit(1);
+          const required = ['ADMIN_TELEGRAM_USER_IDS', 'TELEGRAM_NOTIFICATION_USER_IDS'];
+          for (const name of required) {
+            const found = body.result.bindings.some(binding =>
+              binding.name === name && binding.type === 'plain_text'
+            );
+            if (!found) {
+              console.error('MISSING Worker variable binding:', name);
+              process.exitCode = 1;
+            } else {
+              console.log('PASS Worker variable binding exists:', name);
+            }
           }
-          console.log('PASS Worker variable binding exists: ADMIN_TELEGRAM_USER_IDS');
           NODE
 
       - name: Verify production D1 schema without changing data
