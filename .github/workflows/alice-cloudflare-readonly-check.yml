@@ -52,7 +52,7 @@ jobs:
           console.log('Secret values were not requested or displayed.');
           NODE
 
-      - name: Verify required Worker variable exists (value never logged)
+      - name: Verify required Worker variables and booking safety (values never logged)
         env:
           CLOUDFLARE_READ_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "d97871e69f73c7d41fe0dbeb9625dc34"
@@ -69,13 +69,25 @@ jobs:
             console.error('Unable to verify Worker variable bindings');
             process.exit(1);
           }
-          const found = body.result.bindings.some(binding =>
-            binding.name === 'ADMIN_TELEGRAM_USER_IDS' && binding.type === 'plain_text'
-          );
-          if (!found) {
-            console.error('MISSING Worker variable binding: ADMIN_TELEGRAM_USER_IDS');
-            process.exit(1);
+          const bindings = body.result.bindings;
+          let failed = false;
+          for (const name of ['ADMIN_TELEGRAM_USER_IDS', 'TELEGRAM_NOTIFICATION_USER_IDS']) {
+            const found = bindings.some(binding =>
+              binding.name === name && binding.type === 'plain_text'
+            );
+            if (found) console.log('PASS Worker variable binding exists with plain_text type:', name);
+            else {
+              console.error('MISSING or incorrectly typed Worker variable binding:', name);
+              failed = true;
+            }
           }
-          console.log('PASS Worker variable binding exists: ADMIN_TELEGRAM_USER_IDS');
-          console.log('Variable value was not displayed.');
+          const booking = bindings.find(binding => binding.name === 'BOOKING_ENABLED');
+          if (booking?.type === 'plain_text' && booking.text === 'false') {
+            console.log('PASS online booking remains disabled');
+          } else {
+            console.error('BOOKING_ENABLED is missing, incorrectly typed, or not false');
+            failed = true;
+          }
+          if (failed) process.exit(1);
+          console.log('Worker variable values were not displayed.');
           NODE
