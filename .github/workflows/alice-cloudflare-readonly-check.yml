@@ -2,6 +2,11 @@ name: ALICE Cloudflare Worker read-only check
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/alice-cloudflare-readonly-check.yml
 
 permissions:
   contents: read
